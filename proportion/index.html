@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Direct Proportion and Best Buys Four in a Row</title>
+
+  <style>
+    /* ---------- Colours and light/dark theme ---------- */
+    :root {
+      --bg: #fff;
+      --fg: #222;
+      --card: #fcebdd;
+      --line: #c95a12;
+      --board: #2f5dba;
+      --hole: #fcebdd;
+      --red: #b3231f;
+      --yel: #e8b100;
+      --ok: #3a7d44;
+      box-sizing: border-box;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #16181d; --fg: #f1f1f1; --card: #2a2623; --hole: #d9c3b0;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #16181d; --fg: #f1f1f1; --card: #2a2623; --hole: #d9c3b0;
+    }
+    html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+    * { box-sizing: border-box; }
+
+    /* ---------- Page layout ---------- */
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: Arial, Helvetica, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 6px;
+      height: 100vh;
+      height: 100dvh;          /* the whole game fits the screen: no scrolling */
+      overflow: hidden;
+    }
+    h1 {
+      font-size: clamp(17px, 3.4vw, 24px);
+      margin: 0 0 6px;
+      padding: 4px 18px;
+      border: 2px solid var(--line);
+      border-radius: 10px;
+      text-align: center;
+    }
+    .top {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    #status {
+      padding: 6px 16px;
+      border-radius: 10px;
+      color: #fff;
+      font-weight: bold;
+      font-size: 18px;
+      background: var(--red);
+    }
+    button { font: inherit; cursor: pointer; }
+    #undobtn:disabled { opacity: .4; cursor: not-allowed; }
+    #newbtn, #undobtn {
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 2px solid var(--board);
+      background: var(--bg);
+      color: var(--board);
+      font-weight: bold;
+    }
+
+    /* ---------- Board: 5 x 5 grid of squares; click any empty hole ---------- */
+    #wrap {
+      /* as wide as the screen allows, but never taller than the space left under the controls */
+      width: min(92vw, 600px, calc(100vh - 190px));
+      width: min(92vw, 600px, calc(100dvh - 190px));
+    }
+    #board {
+      --pc: var(--red);                       /* colour of the team whose turn it is (hover hint) */
+      aspect-ratio: 1 / 1; width: 100%; container-type: inline-size;
+      display: grid;
+      grid-template-columns: .34fr repeat(5, 1fr);   /* first column and row hold the A-E / 1-5 labels */
+      grid-template-rows: .34fr repeat(5, 1fr);
+      gap: 1.8%; padding: 1.2%;   /* slim blue frame round the squares */
+      background: var(--board);
+      border-radius: 16px;
+    }
+    .cell {
+      border: none; padding: 0; margin: 0;
+      border-radius: 12%;
+      background: var(--hole);
+      box-shadow: inset 0 2px 5px rgba(0,0,0,.2);
+      min-width: 0; min-height: 0;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .cell:disabled { cursor: default; }
+    /* Edge labels (A-E across the top, 1-5 down the side): small, quiet, in the blue frame */
+    .lab {
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; line-height: 1; user-select: none; pointer-events: none;
+      font-size: 11px; font-size: clamp(10px, 3.2cqw, 20px);
+      color: rgba(255,255,255,.72);
+    }
+    .cell.open:hover { background: color-mix(in srgb, var(--pc) 35%, var(--hole)); }
+    /* X for the red team, O for the yellow team, drawn as SVG */
+    .cell svg { width: 78%; height: 78%; animation: pop .35s ease-out; overflow: visible; }
+    .cell .mx { stroke: var(--red); }
+    .cell .mo { stroke: var(--yel); }
+    .cell svg path, .cell svg circle { fill: none; stroke-width: 15; stroke-linecap: round; }
+    .cell .edge { stroke: rgba(0,0,0,.28); stroke-width: 21; }
+    .cell.win { background: #fff; box-shadow: inset 0 0 0 5px var(--ok), 0 0 0 3px #fff; }
+    @keyframes pop { from { transform: scale(.2); } 70% { transform: scale(1.08); } to { transform: scale(1); } }
+    /* ---------- Question pop-up ---------- */
+    #modal {
+      position: fixed; inset: 0;
+      background: rgba(0, 0, 0, .6);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 8px;
+    }
+    #modal.on { display: flex; }
+    /* ✕ Close (top-right of the pop-up): put the question away at any time without using it up */
+    #box { position: relative; }
+    #topic { margin-left: 46px; margin-right: 46px; }
+    #close {
+      position: absolute; top: 8px; right: 8px; z-index: 2;
+      width: 40px; height: 40px; border-radius: 50%; padding: 0;
+      border: 2px solid var(--cat, var(--board)); background: var(--bg); color: var(--fg);
+      font-size: 22px; font-weight: bold; line-height: 1;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #close:hover { background: color-mix(in srgb, var(--cat, var(--board)) 18%, var(--bg)); }
+    #box {
+      --cat: var(--line);                    /* set to the category colour for each question */
+      --ct: #fff;                            /* text colour that reads on the category colour */
+      --fs: 28px;                            /* question text size; set by fitQuestion() */
+      background: var(--bg);
+      border: 6px solid var(--cat);
+      border-radius: 18px;
+      padding: 12px 16px;
+      width: min(96vw, 980px);
+      height: min(90vh, 760px);
+      height: min(90dvh, 760px);             /* a roomy pop-up that still fits any screen; nothing scrolls */
+      display: flex; flex-direction: column; gap: 10px;
+      overflow: hidden;
+      box-shadow: 0 8px 30px rgba(0,0,0,.3);
+    }
+    #topic {
+      flex: none;
+      color: var(--ct);
+      text-align: center;
+      font-weight: bold;
+      padding: 6px 10px;
+      border-radius: 12px;
+      font-size: clamp(16px, 2.6vh, 28px);
+    }
+    #q {
+      flex: 1 1 0; min-height: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: color-mix(in srgb, var(--cat) 13%, var(--bg));
+      border: 3px solid var(--cat);
+      border-radius: 16px;
+      padding: 10px 18px;
+      text-align: center;
+      font-size: calc(var(--fs) * 1.3);
+      line-height: 1.35;
+    }
+    /* the question lives in one inline block, so words and maths flow together with normal spacing */
+    .qin { overflow-wrap: anywhere; }
+    .qin mjx-container { margin: 0 .22em; }
+    .qin mjx-container[jax="SVG"] svg { vertical-align: -.22em; }
+    #opts {
+      flex: 1.6 1 0; min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-auto-rows: 1fr;
+      gap: 12px;
+    }
+    #opts button {
+      position: relative;
+      display: flex; align-items: center; justify-content: center;
+      padding: 6px calc(var(--fs) * 1.3);
+      border-radius: 16px;
+      border: 4px solid var(--cat);
+      background: var(--bg);
+      color: var(--fg);
+      font-size: calc(var(--fs) * 1.05);
+      font-weight: 600;
+      min-width: 0; overflow: hidden;
+      box-shadow: 0 3px 0 color-mix(in srgb, var(--cat) 55%, transparent);
+      transition: transform .08s, background .12s;
+    }
+    /* A / B / C / D badge: a circle in the category colour, top-left corner */
+    #opts .lt {
+      position: absolute; top: 9px; left: 9px;
+      width: calc(var(--fs) * 1.25); height: calc(var(--fs) * 1.25);
+      border-radius: 50%;
+      background: var(--cat); color: var(--ct);
+      font-size: calc(var(--fs) * .7); font-weight: 700; line-height: 1;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #opts .ov { overflow-wrap: anywhere; display: flex; align-items: center; justify-content: center; }
+    #opts .ov mjx-container { margin: 0 .1em; display: flex !important; align-items: center; }
+    #opts .ov span mjx-container { display: inline-flex !important; }
+    #opts .ov mjx-container svg { vertical-align: middle; }
+    @media (max-width: 639px) {                       /* phones: smaller badge, more room for the answer */
+      #opts button { padding: 6px calc(var(--fs) * 1.05); }
+      #opts .lt { top: 5px; left: 5px; width: calc(var(--fs) * .95); height: calc(var(--fs) * .95); }
+    }
+    #opts button:not(:disabled):hover { background: color-mix(in srgb, var(--cat) 16%, var(--bg)); transform: translateY(-1px); }
+    #opts button.good { background: var(--ok);  color: #fff; border-color: var(--ok); }
+    #opts button.bad  { background: var(--red); color: #fff; border-color: var(--red); }
+    #opts button.good .lt, #opts button.bad .lt { background: #fff; color: #222; }
+    #foot { flex: none; display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; min-height: 2.6em; }
+    #go {
+      display: none;
+      padding: 8px 22px; border-radius: 10px; border: 2px solid var(--ok);
+      background: var(--ok); color: #fff; font-weight: bold; font-size: clamp(16px, 2.6vh, 26px);
+    }
+    #go.on { display: inline-block; }
+    /* Skip: swap the question for another one (no tally, same team, same square/column) */
+    #skip {
+      display: none;
+      padding: 8px 18px; border-radius: 10px; border: 2px solid var(--cat);
+      background: var(--bg); color: var(--fg); font-weight: bold; font-size: clamp(14px, 2.2vh, 22px);
+    }
+    #skip.on { display: inline-block; }
+    #skip:hover { background: color-mix(in srgb, var(--cat) 16%, var(--bg)); }
+    /* one answer per row: used when it lets long answers (e.g. whole identities) be bigger */
+    #opts.one { grid-template-columns: 1fr; }
+    #msg {
+      flex: none;
+      text-align: center;
+      font-weight: bold;
+      font-size: clamp(16px, 2.6vh, 28px);
+      min-height: 1.3em;
+    }
+
+    /* ---------- Timer: setting on the main page, countdown bar in the pop-up ---------- */
+    /* One row per team above the board: red for the first team, yellow for the second.
+       Slider 0 = no timer, 1 to 60 = seconds per question. */
+    #timers {
+      width: min(92vw, 560px);
+      display: flex; flex-direction: column; gap: 4px;
+      margin-bottom: 6px;
+    }
+    .trow {
+      --tc: var(--red); --tt: #fff;                 /* team colour and the text colour on it */
+      display: flex; align-items: center; gap: 8px;
+      border: 3px solid var(--tc); border-radius: 10px;
+      background: color-mix(in srgb, var(--tc) 12%, var(--bg));
+      padding: 2px 10px;
+      opacity: .7; transition: opacity .2s, box-shadow .2s;
+    }
+    .trow.y { --tc: var(--yel); --tt: #222; }
+    .trow.active { opacity: 1; box-shadow: 0 0 0 2px var(--tc); }
+    .trow .who {
+      background: var(--tc); color: var(--tt); flex: none;
+      font-weight: bold; font-size: 15px; padding: 2px 10px; border-radius: 999px;
+      min-width: 92px; text-align: center; white-space: nowrap;
+    }
+    .trow .tally {
+      flex: none; font-weight: bold; font-size: 15px; min-width: 52px; text-align: center;
+      padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+      background: var(--bg); color: var(--fg); border: 2px solid var(--tc);
+    }
+    .trow .tsec { flex: 1; min-width: 50px; accent-color: var(--tc); }
+    .trow .tval { flex: none; min-width: 42px; text-align: right; font-weight: bold; font-size: 14px; }
+    .trow.off .tsec, .trow.off .tval { opacity: .4; }
+    #clock { flex: none; display: none; align-items: center; gap: 12px; }
+    #clock.on { display: flex; }
+    #track {
+      flex: 1; height: 16px; border-radius: 8px; overflow: hidden;
+      background: color-mix(in srgb, var(--cat) 12%, var(--bg)); border: 2px solid var(--cat);
+    }
+    #bar { height: 100%; width: 100%; background: var(--ok); transition: width .1s linear; }
+    #left { min-width: 44px; text-align: right; font-weight: bold; font-size: 24px; }
+
+    /* Maths (MathJax) inherits the surrounding text colour */
+    mjx-container { color: inherit; }
+    mjx-container svg { vertical-align: middle; }
+  </style>
+
+  <!-- MathJax draws the LaTeX maths as SVG -->
+  <script>window.MathJax = { svg: { fontCache: "none" } };</script>
+  <script async src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+</head>
+
+<body>
+  <h1>Direct Proportion and Best Buys Four in a Row</h1>
+
+  <div class="top">
+    <div id="status"></div>
+    <button id="undobtn">↶ Undo</button>
+    <button id="newbtn">New Game</button>
+  </div>
+
+  <!-- One timer row per team, built by the script below -->
+  <div id="timers"></div>
+
+  <div id="wrap">
+    <div id="board"></div>
+  </div>
+
+  <div id="modal">
+    <div id="box">
+      <button id="close" aria-label="Close this question" title="Close (the question is not used up)">✕</button><div id="topic"></div>
+      <div id="clock"><div id="track"><div id="bar"></div></div><div id="left"></div></div>
+      <div id="q"></div>
+      <div id="opts"></div>
+      <div id="foot"><button id="skip" title="Swap this question for a different one">Skip ⏭</button><div id="msg"></div><button id="go">Continue ▶</button></div>
+    </div>
+  </div>
+
+<script>
+/* =====================================================================
+   QUESTION BANK  (42 questions)
+   Each entry: c = colour, t = topic, q = question (HTML/LaTeX),
+   a = correct answer, w = list of 3 wrong answers.
+   Maths is LaTeX written as \\( ... \\) and drawn by MathJax.
+   ===================================================================== */
+const BANK = [{"c": "#c95a12", "t": "Unitary method", "q": "\\(6\\) stamps cost \\(\\pounds 7.20\\). How much do \\(2\\) stamps cost?", "a": "\\(\\pounds 2.40\\)", "w": ["\\(\\pounds 3.20\\)", "\\(\\pounds 1.20\\)", "\\(\\pounds 3.60\\)"]}, {"c": "#c95a12", "t": "Unitary method", "q": "\\(10\\) badges cost \\(\\pounds 7\\). How much do \\(2\\) badges cost?", "a": "\\(\\pounds 1.40\\)", "w": ["\\(\\pounds 0.70\\)", "\\(\\pounds 2.10\\)", "\\(\\pounds 2.40\\)"]}, {"c": "#c95a12", "t": "Unitary method", "q": "\\(9\\) badges cost \\(\\pounds 14.40\\). How much do \\(11\\) badges cost?", "a": "\\(\\pounds 17.60\\)", "w": ["\\(\\pounds 16.40\\)", "\\(\\pounds 1.60\\)", "\\(\\pounds 19.20\\)"]}, {"c": "#c95a12", "t": "Unitary method", "q": "\\(11\\) stamps cost \\(\\pounds 16.50\\). How much do \\(6\\) stamps cost?", "a": "\\(\\pounds 9\\)", "w": ["\\(\\pounds 11.50\\)", "\\(\\pounds 1.50\\)", "\\(\\pounds 10.50\\)"]}, {"c": "#c95a12", "t": "Unitary method", "q": "\\(3\\) stamps cost \\(\\pounds 5.85\\). How much do \\(10\\) stamps cost?", "a": "\\(\\pounds 19.50\\)", "w": ["\\(\\pounds 12.85\\)", "\\(\\pounds 1.95\\)", "\\(\\pounds 21.45\\)"]}, {"c": "#c95a12", "t": "Unitary method", "q": "\\(10\\) pens cost \\(\\pounds 3\\). How much do \\(4\\) pens cost?", "a": "\\(\\pounds 1.20\\)", "w": ["\\(\\pounds 0.30\\)", "\\(\\pounds 1.50\\)", "\\(\\pounds 2.20\\)"]}, {"c": "#c95a12", "t": "Unitary method", "q": "\\(9\\) stamps cost \\(\\pounds 1.80\\). How much do \\(11\\) stamps cost?", "a": "\\(\\pounds 2.20\\)", "w": ["\\(\\pounds 3.80\\)", "\\(\\pounds 0.20\\)", "\\(\\pounds 2.40\\)"]}, {"c": "#3a7d44", "t": "Recipes", "q": "A recipe for \\(10\\) people uses \\(520\\text{ g}\\) of flour. How much is needed for \\(5\\) people?", "a": "\\(260\\text{ g}\\)", "w": ["\\(515\\text{ g}\\)", "\\(312\\text{ g}\\)", "\\(52\\text{ g}\\)"]}, {"c": "#3a7d44", "t": "Recipes", "q": "A recipe for \\(6\\) people uses \\(240\\text{ g}\\) of sugar. How much is needed for \\(18\\) people?", "a": "\\(720\\text{ g}\\)", "w": ["\\(252\\text{ g}\\)", "\\(760\\text{ g}\\)", "\\(40\\text{ g}\\)"]}, {"c": "#3a7d44", "t": "Recipes", "q": "A recipe for \\(8\\) people uses \\(440\\text{ g}\\) of pasta. How much is needed for \\(20\\) people?", "a": "\\(1100\\text{ g}\\)", "w": ["\\(452\\text{ g}\\)", "\\(1155\\text{ g}\\)", "\\(55\\text{ g}\\)"]}, {"c": "#3a7d44", "t": "Recipes", "q": "A recipe for \\(4\\) people uses \\(440\\text{ g}\\) of rice. How much is needed for \\(6\\) people?", "a": "\\(660\\text{ g}\\)", "w": ["\\(442\\text{ g}\\)", "\\(770\\text{ g}\\)", "\\(110\\text{ g}\\)"]}, {"c": "#3a7d44", "t": "Recipes", "q": "A recipe for \\(4\\) people uses \\(360\\text{ g}\\) of flour. How much is needed for \\(6\\) people?", "a": "\\(540\\text{ g}\\)", "w": ["\\(362\\text{ g}\\)", "\\(630\\text{ g}\\)", "\\(90\\text{ g}\\)"]}, {"c": "#3a7d44", "t": "Recipes", "q": "A recipe for \\(8\\) people uses \\(540\\text{ g}\\) of sugar. How much is needed for \\(4\\) people?", "a": "\\(270\\text{ g}\\)", "w": ["\\(536\\text{ g}\\)", "\\(337.5\\text{ g}\\)", "\\(67.5\\text{ g}\\)"]}, {"c": "#3a7d44", "t": "Recipes", "q": "A recipe for \\(10\\) people uses \\(600\\text{ g}\\) of sugar. How much is needed for \\(30\\) people?", "a": "\\(1800\\text{ g}\\)", "w": ["\\(620\\text{ g}\\)", "\\(1860\\text{ g}\\)", "\\(60\\text{ g}\\)"]}, {"c": "#2f5dba", "t": "Exchange rates", "q": "\\(\\pounds 1=1.51\\text{ euros}\\). How many euros do you get for \\(\\pounds 240\\)?", "a": "\\(362.4\\text{ euros}\\)", "w": ["\\(158.94\\text{ euros}\\)", "\\(241.51\\text{ euros}\\)", "\\(372.4\\text{ euros}\\)"]}, {"c": "#2f5dba", "t": "Exchange rates", "q": "\\(\\pounds 1=1.09\\text{ euros}\\). How many euros do you get for \\(\\pounds 270\\)?", "a": "\\(294.3\\text{ euros}\\)", "w": ["\\(247.71\\text{ euros}\\)", "\\(271.09\\text{ euros}\\)", "\\(304.3\\text{ euros}\\)"]}, {"c": "#2f5dba", "t": "Exchange rates", "q": "\\(\\pounds 1=1.8\\text{ dollars}\\). How many pounds do you get for \\(144\\text{ dollars}\\)?", "a": "\\(\\pounds 80\\)", "w": ["\\(\\pounds 259.20\\)", "\\(\\pounds 142.20\\)", "\\(\\pounds 144\\)"]}, {"c": "#2f5dba", "t": "Exchange rates", "q": "\\(\\pounds 1=1.87\\text{ euros}\\). How many euros do you get for \\(\\pounds 140\\)?", "a": "\\(261.8\\text{ euros}\\)", "w": ["\\(74.87\\text{ euros}\\)", "\\(141.87\\text{ euros}\\)", "\\(271.8\\text{ euros}\\)"]}, {"c": "#2f5dba", "t": "Exchange rates", "q": "\\(\\pounds 1=1.88\\text{ dollars}\\). How many pounds do you get for \\(488.8\\text{ dollars}\\)?", "a": "\\(\\pounds 260\\)", "w": ["\\(\\pounds 918.94\\)", "\\(\\pounds 486.92\\)", "\\(\\pounds 488.80\\)"]}, {"c": "#2f5dba", "t": "Exchange rates", "q": "\\(\\pounds 1=1.77\\text{ euros}\\). How many euros do you get for \\(\\pounds 230\\)?", "a": "\\(407.1\\text{ euros}\\)", "w": ["\\(129.94\\text{ euros}\\)", "\\(231.77\\text{ euros}\\)", "\\(417.1\\text{ euros}\\)"]}, {"c": "#2f5dba", "t": "Exchange rates", "q": "\\(\\pounds 1=1.85\\text{ dollars}\\). How many pounds do you get for \\(74\\text{ dollars}\\)?", "a": "\\(\\pounds 40\\)", "w": ["\\(\\pounds 136.90\\)", "\\(\\pounds 72.15\\)", "\\(\\pounds 74\\)"]}, {"c": "#12808a", "t": "Best buys", "q": "Which is the best value for money?", "a": "<span>\\(300\\text{ g}\\) for \\(\\pounds 1.35\\)</span>", "w": ["<span>\\(200\\text{ g}\\) for \\(\\pounds 1.10\\)</span>", "<span>\\(500\\text{ g}\\) for \\(\\pounds 3.05\\)</span>", "<span>\\(1000\\text{ g}\\) for \\(\\pounds 5.70\\)</span>"]}, {"c": "#12808a", "t": "Best buys", "q": "Which is the best value for money?", "a": "<span>\\(300\\text{ g}\\) for \\(\\pounds 3.85\\)</span>", "w": ["<span>\\(500\\text{ g}\\) for \\(\\pounds 7.05\\)</span>", "<span>\\(200\\text{ g}\\) for \\(\\pounds 2.70\\)</span>", "<span>\\(1000\\text{ g}\\) for \\(\\pounds 13.70\\)</span>"]}, {"c": "#12808a", "t": "Best buys", "q": "Which is the best value for money?", "a": "<span>\\(300\\text{ g}\\) for \\(\\pounds 2.25\\)</span>", "w": ["<span>\\(200\\text{ g}\\) for \\(\\pounds 1.70\\)</span>", "<span>\\(500\\text{ g}\\) for \\(\\pounds 4.55\\)</span>", "<span>\\(1000\\text{ g}\\) for \\(\\pounds 8.60\\)</span>"]}, {"c": "#12808a", "t": "Best buys", "q": "Which is the best value for money?", "a": "<span>\\(300\\text{ g}\\) for \\(\\pounds 1.85\\)</span>", "w": ["<span>\\(200\\text{ g}\\) for \\(\\pounds 1.30\\)</span>", "<span>\\(1000\\text{ g}\\) for \\(\\pounds 6.70\\)</span>", "<span>\\(500\\text{ g}\\) for \\(\\pounds 3.45\\)</span>"]}, {"c": "#12808a", "t": "Best buys", "q": "Which is the best value for money?", "a": "<span>\\(300\\text{ g}\\) for \\(\\pounds 4\\)</span>", "w": ["<span>\\(200\\text{ g}\\) for \\(\\pounds 2.80\\)</span>", "<span>\\(500\\text{ g}\\) for \\(\\pounds 7.20\\)</span>", "<span>\\(1000\\text{ g}\\) for \\(\\pounds 14.50\\)</span>"]}, {"c": "#12808a", "t": "Best buys", "q": "Which is the best value for money?", "a": "<span>\\(300\\text{ g}\\) for \\(\\pounds 2.50\\)</span>", "w": ["<span>\\(1000\\text{ g}\\) for \\(\\pounds 9.40\\)</span>", "<span>\\(200\\text{ g}\\) for \\(\\pounds 1.80\\)</span>", "<span>\\(500\\text{ g}\\) for \\(\\pounds 4.90\\)</span>"]}, {"c": "#12808a", "t": "Best buys", "q": "Which is the best value for money?", "a": "<span>\\(300\\text{ g}\\) for \\(\\pounds 3.65\\)</span>", "w": ["<span>\\(1000\\text{ g}\\) for \\(\\pounds 13\\)</span>", "<span>\\(200\\text{ g}\\) for \\(\\pounds 2.50\\)</span>", "<span>\\(500\\text{ g}\\) for \\(\\pounds 6.35\\)</span>"]}, {"c": "#8e3fa6", "t": "Workers and time (inverse proportion)", "q": "\\(8\\) workers take \\(4\\) days to do a job. How long would \\(4\\) workers take at the same rate?", "a": "\\(8\\text{ days}\\)", "w": ["\\(2\\text{ days}\\)", "\\(32\\text{ days}\\)", "\\(4\\text{ days}\\)"]}, {"c": "#8e3fa6", "t": "Workers and time (inverse proportion)", "q": "\\(5\\) workers take \\(12\\) days to do a job. How long would \\(6\\) workers take at the same rate?", "a": "\\(10\\text{ days}\\)", "w": ["\\(14.4\\text{ days}\\)", "\\(11\\text{ days}\\)", "\\(60\\text{ days}\\)"]}, {"c": "#8e3fa6", "t": "Workers and time (inverse proportion)", "q": "\\(2\\) workers take \\(6\\) days to do a job. How long would \\(6\\) workers take at the same rate?", "a": "\\(2\\text{ days}\\)", "w": ["\\(18\\text{ days}\\)", "\\(12\\text{ days}\\)", "\\(6\\text{ days}\\)"]}, {"c": "#8e3fa6", "t": "Workers and time (inverse proportion)", "q": "\\(6\\) workers take \\(12\\) days to do a job. How long would \\(4\\) workers take at the same rate?", "a": "\\(18\\text{ days}\\)", "w": ["\\(8\\text{ days}\\)", "\\(14\\text{ days}\\)", "\\(72\\text{ days}\\)"]}, {"c": "#8e3fa6", "t": "Workers and time (inverse proportion)", "q": "\\(12\\) workers take \\(7\\) days to do a job. How long would \\(6\\) workers take at the same rate?", "a": "\\(14\\text{ days}\\)", "w": ["\\(3.5\\text{ days}\\)", "\\(13\\text{ days}\\)", "\\(84\\text{ days}\\)"]}, {"c": "#8e3fa6", "t": "Workers and time (inverse proportion)", "q": "\\(4\\) workers take \\(10\\) days to do a job. How long would \\(10\\) workers take at the same rate?", "a": "\\(4\\text{ days}\\)", "w": ["\\(25\\text{ days}\\)", "\\(40\\text{ days}\\)", "\\(10\\text{ days}\\)"]}, {"c": "#8e3fa6", "t": "Workers and time (inverse proportion)", "q": "\\(6\\) workers take \\(8\\) days to do a job. How long would \\(8\\) workers take at the same rate?", "a": "\\(6\\text{ days}\\)", "w": ["\\(48\\text{ days}\\)", "\\(8\\text{ days}\\)", "\\(7\\text{ days}\\)"]}, {"c": "#b8326a", "t": "Maps and scales", "q": "A map has scale \\(1:20000\\). Two villages are \\(5\\text{ cm}\\) apart on the map. What is the real distance?", "a": "\\(1\\text{ km}\\)", "w": ["\\(10\\text{ km}\\)", "\\(0.1\\text{ km}\\)", "\\(2\\text{ km}\\)"]}, {"c": "#b8326a", "t": "Maps and scales", "q": "A map has scale \\(1:50000\\). Two villages are \\(11\\text{ cm}\\) apart on the map. What is the real distance?", "a": "\\(5.5\\text{ km}\\)", "w": ["\\(55\\text{ km}\\)", "\\(0.55\\text{ km}\\)", "\\(11\\text{ km}\\)"]}, {"c": "#b8326a", "t": "Maps and scales", "q": "A map has scale \\(1:10000\\). Two villages are \\(7\\text{ cm}\\) apart on the map. What is the real distance?", "a": "\\(0.7\\text{ km}\\)", "w": ["\\(7\\text{ km}\\)", "\\(0.07\\text{ km}\\)", "\\(1.4\\text{ km}\\)"]}, {"c": "#b8326a", "t": "Maps and scales", "q": "A map has scale \\(1:20000\\). Two towns are \\(3\\text{ km}\\) apart. How far apart are they on the map?", "a": "\\(15\\text{ cm}\\)", "w": ["\\(150\\text{ cm}\\)", "\\(1.5\\text{ cm}\\)", "\\(30\\text{ cm}\\)"]}, {"c": "#b8326a", "t": "Maps and scales", "q": "A map has scale \\(1:100000\\). Two villages are \\(8\\text{ cm}\\) apart on the map. What is the real distance?", "a": "\\(8\\text{ km}\\)", "w": ["\\(80\\text{ km}\\)", "\\(0.8\\text{ km}\\)", "\\(16\\text{ km}\\)"]}, {"c": "#b8326a", "t": "Maps and scales", "q": "A map has scale \\(1:10000\\). Two villages are \\(4\\text{ cm}\\) apart on the map. What is the real distance?", "a": "\\(0.4\\text{ km}\\)", "w": ["\\(4\\text{ km}\\)", "\\(0.04\\text{ km}\\)", "\\(0.8\\text{ km}\\)"]}, {"c": "#b8326a", "t": "Maps and scales", "q": "A map has scale \\(1:50000\\). Two towns are \\(3.5\\text{ km}\\) apart. How far apart are they on the map?", "a": "\\(7\\text{ cm}\\)", "w": ["\\(70\\text{ cm}\\)", "\\(0.7\\text{ cm}\\)", "\\(14\\text{ cm}\\)"]}];
+
+// Team names, first team plays red and goes first.
+const TEAMS = ["Students", "Teacher"];
+// "Students’ Turn" / "Teacher’s Turn": possessive of a team name
+const poss = (name) => name + (/s$/i.test(name) ? "’" : "’s");
+
+/* =====================================================================
+   GAME STATE
+   board[row][col]: 0 = empty, 1 = Red, 2 = Yellow   (5 x 5)
+   ===================================================================== */
+let board;          // the 5 x 5 grid
+let team;           // whose turn: 1 = Red, 2 = Yellow
+let over;           // true once someone has won or the board is full
+let pool;           // questions not yet asked this round
+let cell;           // [row, col] of the square the current team clicked
+let hist = [];      // move history, used by Undo
+let timerId = null; // countdown interval for the current question
+let answered = false; // true once the current question has been answered or timed out
+let score = [{ ok: 0, n: 0 }, { ok: 0, n: 0 }];   // per team: questions answered correctly / asked so far
+
+const $ = (id) => document.getElementById(id);
+const N = 5;                 // 5 x 5 board
+const WIN = 4;               // four in a row wins
+
+/* =====================================================================
+   ONE-TIME SETUP
+   ===================================================================== */
+// The 25 squares: click any empty one (no gravity, like noughts and crosses)
+// The marks: X (red team) and O (yellow team). A thin dark edge keeps yellow visible on a light square.
+const MARK = [
+  "",
+  '<svg viewBox="0 0 100 100" aria-label="X"><path class="edge" d="M18 18 L82 82 M82 18 L18 82"/><path class="mx" d="M18 18 L82 82 M82 18 L18 82"/></svg>',
+  '<svg viewBox="0 0 100 100" aria-label="O"><circle class="edge" cx="50" cy="50" r="33"/><circle class="mo" cx="50" cy="50" r="33"/></svg>'
+];
+const cells = [];
+// Edge labels, outside the squares: columns A to E along the top, rows 1 to 5 down the left,
+// printed in the blue frame. They are the first row and column of the 6 x 6 grid.
+const edge = (text, cls) => { const d = document.createElement("div"); d.className = "lab " + cls; d.textContent = text; $("board").append(d); };
+edge("", "corner");
+for (let c = 0; c < N; c++) edge("ABCDE"[c], "col");
+for (let r = 0; r < N; r++) {
+  cells.push([]);
+  edge(String(r + 1), "row");
+  for (let c = 0; c < N; c++) {
+    const button = document.createElement("button");
+    button.className = "cell";
+    button.setAttribute("aria-label", "Square " + "ABCDE"[c] + (r + 1));
+    button.onclick = () => pickCell(r, c);
+    $("board").append(button);
+    cells[r].push(button);
+  }
+}
+
+/* =====================================================================
+   HELPERS
+   ===================================================================== */
+// Randomly reorders an array (Fisher-Yates shuffle)
+// Category rotation: each new game puts the categories in a random order and then takes them
+// in turn, so once a category has come up it can't come up again until every other category
+// has had a turn. PER_CAT questions in a row share a category: the Students' question and then the Teacher's come from the same category.
+// Skip swaps in a question from a DIFFERENT category without moving the rotation on, so the
+// next turn carries on with the original order. The skipped question goes to the back of the
+// queue, so it can't come up again until every other question in its category has been used.
+// Within a category, questions come from the shuffled pool and don't repeat until all of that
+// category's questions have been used.
+const PER_CAT = 2;
+let catOrder = [];    // this game's category order (set on the first question)
+let catNext = 0;      // turns/rounds drawn from the rotation so far (skips don't count)
+let slotCat = null;   // the category the rotation gave this turn/round
+let curCat = null;    // the category of the question(s) on screen
+let curItem = null;   // the question (or pair) on screen
+function fromCat(cat) {
+  if (!pool.some((x) => x.t === cat)) pool.push(...shuffle(BANK.filter((x) => x.t === cat)));
+  curCat = cat;
+  curItem = pool.splice(pool.findIndex((x) => x.t === cat), 1)[0];   // first one of that category in the pool
+  return curItem;
+}
+function nextFromPool() {
+  if (!catOrder.length) catOrder = shuffle([...new Set(BANK.map((x) => x.t))]);
+  slotCat = catOrder[Math.floor(catNext++ / PER_CAT) % catOrder.length];
+  return fromCat(slotCat);
+}
+function skipFromPool() {
+  if (curItem) pool.push(curItem);   // skipped: back of the queue, after every other question in its category
+  let others = catOrder.filter((c) => c !== slotCat && c !== curCat);
+  if (!others.length) others = catOrder.filter((c) => c !== curCat);
+  return fromCat(others.length ? others[Math.floor(Math.random() * others.length)] : curCat);
+}
+
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+// Updates the status box and the Undo button
+function status(message) {
+  const box = $("status");
+  const isRed = team === 1;
+  $("undobtn").disabled = !hist.length;
+  box.textContent = message || poss(TEAMS[team - 1]) + " Turn";
+  if (typeof timerRows !== "undefined") {            // highlight the timer card of the team to play
+    timerRows.forEach((r, i) => {
+      r.card.classList.toggle("active", !over && i === team - 1);
+      r.tally.textContent = score[i].ok + "/" + score[i].n;     // correct / asked so far
+    });
+  }
+  box.style.background = isRed ? "var(--red)" : "var(--yel)";
+  $("board").style.setProperty("--pc", isRed ? "var(--red)" : "var(--yel)");
+  box.style.color = isRed ? "#fff" : "#222";
+}
+
+// Shows the counters, the winning-line highlight, and which holes can be clicked
+function render(winningCells = []) {
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const b = cells[r][c];
+      if (b.dataset.m !== String(board[r][c])) {         // redraw only when the square changes
+        b.dataset.m = board[r][c];
+        b.innerHTML = MARK[board[r][c]];
+      }
+      b.classList.toggle("win", winningCells.some((w) => w[0] === r && w[1] === c));
+      b.disabled = over || board[r][c] !== 0;          // game over, or square taken
+      b.classList.toggle("open", !b.disabled);
+    }
+  }
+}
+
+/* =====================================================================
+   STARTING A GAME
+   ===================================================================== */
+function newGame() {
+  board = Array.from({ length: N }, () => Array(N).fill(0));
+  team = 1;
+  over = false;
+  hist = [];
+  score = [{ ok: 0, n: 0 }, { ok: 0, n: 0 }];
+  stopTimer();
+  pool = shuffle([...BANK]);
+  catOrder = [];
+  catNext = 0;
+  render();
+  status();
+}
+
+/* =====================================================================
+   TAKING A TURN
+   1. An empty square is clicked -> pickCell -> a question is shown
+   2. An answer is clicked       -> answer   -> correct: the counter goes in that square
+                                                wrong:   pass the turn
+   ===================================================================== */
+function pickCell(r, c) {
+  if (over || board[r][c]) return;
+  const question = nextFromPool();   // next category in the rotation
+  cell = [r, c];
+  showQuestion(question);
+}
+
+function showQuestion(q) {
+  const correct = q.a;
+  const options = shuffle([q.a, ...q.w.slice(0, 3)]);
+  // The timer for the team whose turn it is, read from the main page each time,
+  // so it can be changed before every question
+  const setting = timerRows[team - 1];
+  const seconds = +setting.sec.value;      // 0 means no timer
+
+  answered = false;
+  $("topic").innerHTML = q.t;
+  $("topic").style.background = q.c;
+  $("box").style.setProperty("--cat", q.c);     // question box, options and bar take the category colour
+  $("box").style.setProperty("--ct", textOn(q.c));
+  $("q").innerHTML = '<div class="qin">' + q.q + "</div>";
+  $("msg").textContent = "";
+  $("go").classList.remove("on");
+  $("skip").classList.add("on");
+
+  const optionBox = $("opts");
+  optionBox.innerHTML = "";
+  options.forEach((value, i) => {
+    const button = document.createElement("button");
+    button.innerHTML = '<span class="lt">' + "ABCD"[i] + '</span><span class="ov">' + value + "</span>";
+    button.dataset.correct = value === correct ? "1" : "";
+    button.onclick = () => answerQuestion(button, value === correct, optionBox);
+    optionBox.append(button);
+  });
+
+  $("modal").classList.add("on");
+  // Start the clock only after the maths has been drawn, so reading time is fair
+  const ready = () => { fitQuestion(); startTimer(seconds, optionBox); };
+  if (window.MathJax && MathJax.typesetPromise) {
+    MathJax.typesetPromise([$("modal")]).then(ready, ready);
+  } else {
+    ready();
+  }
+}
+
+// Black or white text, whichever reads better on a category colour (#rrggbb)
+function textOn(hex) {
+  const n = parseInt(String(hex).replace("#", "").padEnd(6, "0").slice(0, 6), 16);
+  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.62 ? "#222" : "#fff";
+}
+
+// Sizes the text as large as will fit (no scrolling): start big, shrink until nothing overflows.
+// Tries the 2x2 answer grid and one answer per row, and keeps whichever gives bigger text
+// (one per row wins for long answers such as "Which factorisation is WRONG?" identities).
+function sizeText() {
+  const box = $("box");
+  const wide = innerWidth >= 640;
+  let fs = Math.min(wide ? Math.min(innerWidth * 0.032, innerHeight * 0.06)
+                         : Math.min(innerWidth * 0.07, innerHeight * 0.04), 56);
+  const q = $("q");
+  const overflows = () =>
+    q.scrollWidth > q.clientWidth + 1 || q.scrollHeight > q.clientHeight + 1 ||
+    box.scrollHeight > box.clientHeight + 1 ||
+    [...document.querySelectorAll("#opts button")].some((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1);
+  do {
+    box.style.setProperty("--fs", fs + "px");
+    fs -= 2;
+  } while (fs > 11 && overflows());
+  return fs + 2;
+}
+function fitQuestion() {
+  const opts = $("opts");
+  opts.classList.remove("one");
+  const grid = sizeText();
+  opts.classList.add("one");
+  const rows = sizeText();
+  if (rows < grid + 4) { opts.classList.remove("one"); sizeText(); }
+}
+
+// Skip: put a different question up for the same team (nothing is placed, no tally)
+function skipQuestion() {
+  if (answered) return;
+  stopTimer();
+  showQuestion(skipFromPool());   // a different category; the rotation doesn't move on
+}
+addEventListener("resize", () => { if ($("modal").classList.contains("on")) fitQuestion(); });
+
+// ✕ Close: put the question away at any time. Nothing is placed, nothing goes on the tally and the
+// same team is still to play. The question isn't used up: if it wasn't answered yet it goes back to
+// the front of the pool (so it comes straight back, e.g. after a mis-click), and if the answer was
+// already shown it goes to the back of its category's queue. The rotation steps back one turn.
+function closeQuestion() {
+  if (!$("modal").classList.contains("on")) return;
+  stopTimer();
+  $("go").classList.remove("on");
+  $("modal").classList.remove("on");
+  if (curItem) { if (answered) pool.push(curItem); else pool.unshift(curItem); }
+  catNext = Math.max(0, catNext - 1);
+  answered = false;
+  status();
+}
+
+/* ---------- Countdown ---------- */
+function stopTimer() {
+  clearInterval(timerId);
+  timerId = null;
+}
+
+function startTimer(seconds, optionBox) {
+  stopTimer();
+  const clock = $("clock");
+  if (!seconds) { clock.classList.remove("on"); return; }   // "No restriction"
+  clock.classList.add("on");
+  $("bar").style.background = team === 1 ? "var(--red)" : "var(--yel)";   // the team's own colour
+  const end = Date.now() + seconds * 1000;
+  const tick = () => {
+    const left = Math.max(0, end - Date.now());
+    const fraction = left / (seconds * 1000);
+    $("bar").style.width = fraction * 100 + "%";
+    $("left").textContent = Math.ceil(left / 1000);
+    if (left <= 0) timeUp(optionBox);
+  };
+  tick();
+  timerId = setInterval(tick, 100);
+}
+
+// Out of time counts as a wrong answer: show the right one and pass the turn
+function timeUp(optionBox) {
+  if (answered) return;
+  const right = [...optionBox.children].find((b) => b.dataset.correct);
+  if (right) right.classList.add("good");
+  finishQuestion(false, "Time’s up! Turn passes to " + TEAMS[2 - team] + ".", optionBox);
+}
+
+function answerQuestion(button, isCorrect, optionBox) {
+  if (answered) return;
+  button.classList.add(isCorrect ? "good" : "bad");
+  if (!isCorrect) {                                     // also show the right answer, to explain it
+    const right = [...optionBox.children].find((b) => b.dataset.correct);
+    if (right) right.classList.add("good");
+  }
+  finishQuestion(
+    isCorrect,
+    isCorrect ? "Correct! " + (team === 1 ? "X" : "O") + " goes in that square." : "Not quite. Turn passes to " + TEAMS[2 - team] + ".",
+    optionBox
+  );
+}
+
+function finishQuestion(isCorrect, message, optionBox) {
+  answered = true;
+  stopTimer();
+  $("skip").classList.remove("on");
+  [...optionBox.children].forEach((b) => (b.disabled = true));
+  $("msg").textContent = message;
+
+  // The pop-up stays open until the teacher presses Continue, so the answer can be explained
+  const go = $("go");
+  go.classList.add("on");
+  go.onclick = () => {
+    go.classList.remove("on");
+    $("modal").classList.remove("on");
+    score[team - 1].n++;                          // tally: one more asked
+    if (isCorrect) score[team - 1].ok++;          // ...and one more correct
+    if (isCorrect) {
+      placeCounter();
+    } else {
+      hist.push({ t: team, ok: false });     // remember the pass so Undo can reverse it
+      team = 3 - team;            // 1 <-> 2
+      status();
+    }
+  };
+}
+
+/* =====================================================================
+   PLACING A COUNTER AND CHECKING FOR A WIN
+   ===================================================================== */
+function placeCounter() {
+  const [row, col] = cell;
+  if (board[row][col]) return;               // square already taken
+
+  board[row][col] = team;
+  hist.push({ t: team, r: row, c: col, ok: true });
+
+  const winning = findWin(row, col);
+  if (winning) {
+    over = true;
+    render(winning);
+    status("🏆 Winner: " + TEAMS[team - 1]);
+    return;
+  }
+
+  const boardFull = board.every((line) => line.every((v) => v !== 0));
+  if (boardFull) {
+    over = true;
+    render();
+    status("It’s a draw!");
+  } else {
+    team = 3 - team;
+    render();
+    status();
+  }
+}
+
+// Looks for 4 in a row through the new counter. Returns the winning cells, or null.
+function findWin(row, column) {
+  const directions = [[0, 1], [1, 0], [1, 1], [1, -1]];   // across, down, two diagonals
+  for (const [dr, dc] of directions) {
+    const line = [[row, column]];
+    for (const step of [1, -1]) {                         // walk both ways along the line
+      let r = row + dr * step;
+      let c = column + dc * step;
+      while (r >= 0 && r < N && c >= 0 && c < N && board[r][c] === team) {
+        line.push([r, c]);
+        r += dr * step;
+        c += dc * step;
+      }
+    }
+    if (line.length >= WIN) return line;
+  }
+  return null;
+}
+
+/* =====================================================================
+   UNDO
+   Reverses the last turn: removes the counter (if one was placed) and gives
+   the turn back to the team that played it.
+   ===================================================================== */
+function undo() {
+  const last = hist.pop();
+  if (!last) return;
+
+  if (last.r != null) board[last.r][last.c] = 0;          // the move placed a counter: take it off
+  score[last.t - 1].n--;                                  // undo also takes back that question's tally
+  if (last.ok) score[last.t - 1].ok--;
+  team = last.t;
+  catNext = Math.max(0, catNext - 1);   // the replayed turn gets the same category again
+  over = false;
+  render();
+  status();
+}
+
+/* =====================================================================
+   START
+   ===================================================================== */
+// Timer settings on the main page: one row per team. Slider 0 = no timer, 1 to 60 = seconds.
+const timerRows = TEAMS.map((name, i) => {
+  const card = document.createElement("div");
+  card.className = "trow off" + (i === 1 ? " y" : "");
+  card.innerHTML =
+    '<span class="who"></span>' +
+    '<span class="tally" title="Answered correctly / questions asked">0/0</span>' +
+    '<input type="range" class="tsec" min="0" max="60" step="1" value="0">' +
+    '<span class="tval"></span>';
+  card.querySelector(".who").textContent = "⏱ " + name;
+  const sec = card.querySelector(".tsec");
+  sec.setAttribute("aria-label", "Seconds per question for " + name + " (0 = no timer)");
+  const show = () => {
+    card.querySelector(".tval").textContent = +sec.value ? sec.value + " s" : "off";
+    card.classList.toggle("off", !+sec.value);
+  };
+  sec.oninput = show;
+  show();
+  $("timers").append(card);
+  return { sec, card, tally: card.querySelector(".tally") };
+});
+
+$("skip").onclick = skipQuestion;
+$("close").onclick = closeQuestion;
+addEventListener("keydown", (e) => { if (e.key === "Escape") closeQuestion(); });
+$("undobtn").onclick = undo;
+$("newbtn").onclick = newGame;
+newGame();
+</script>
+</body>
+</html>
