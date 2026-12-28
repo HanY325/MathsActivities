@@ -1,0 +1,7 @@
+/* The font and colours shared by the games and the home page */
+@font-face { font-family: Figtree; font-weight: 300 900; font-display: swap;
+  src: url("https://cdn.jsdelivr.net/npm/@fontsource-variable/figtree@5.2.10/files/figtree-latin-wght-normal.woff2") format("woff2"); }
+:root { color-scheme: light dark; --blue: #2f5dba; --bg: #fff; --ink: #222; --head: #1f3f80; --link: #2f5dba; }
+@media (prefers-color-scheme: dark) { :root { --bg: #11151d; --ink: #f1f3f8; --head: #b9cdf6; --link: #a9c2f5; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }

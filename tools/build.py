@@ -6,39 +6,32 @@
     python3 tools/build.py --pages               pages only, no handouts
 
 Handouts need Google Chrome and:  pip install playwright
-The look and rules of the games are in shared/game.css and shared/game.js: no rebuild needed for those.
+The look and rules of the games are in the shared folder: no rebuild needed for those.
 """
 import html, json, re, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BOARDS = [("connect4", "Connect 4"), ("tictactoe", "Tic-Tac-Toe")]
+BOARDS = [("connect4", "Connect 4"), ("tictactoe", "Tic-Tac-Toe"), ("memory", "Memory Pairs")]
 MODES = [("students", "Students vs Teacher"), ("teams", "Red vs Yellow")]
 esc = html.escape
 
 # Old addresses that now point at a renamed game, so existing links keep working
-MOVED = {
-    "standard-form-7-nov": "standard-form",
-    "standard-form-9-nov": "standard-form",
-    "advanced-factorisation-students-v-teacher": "connect4-advanced-factorisation-and-rearranging",
-    "advanced-factorisation-red-v-yellow": "connect4-advanced-factorisation-and-rearranging-red-v-yellow",
-    "factorising-quadratics-1": "connect4-factorising-quadratics-red-v-yellow",
-    "factorising-quadratics-2": "connect4-factorising-quadratics",
-}
 OWN_QUESTIONS = {"factorising-quadratics"}   # games with a button to load a CSV of your own questions
 
 
 def folder(slug, board, mode):
-    return ("connect4-" if board == "connect4" else "") + slug + ("-red-v-yellow" if mode == "teams" else "")
+    return {"connect4": "connect4-", "tictactoe": "", "memory": "memory-"}[board] + slug + ("-red-v-yellow" if mode == "teams" else "")
 
 
 def load(slug):
     text = (ROOT / "questions" / f"{slug}.js").read_text()
-    q = json.loads(text[text.index("{"):text.rindex("}") + 1])
-    for mode, _ in MODES:
-        if q["tictactoe"][mode] == "connect4":
-            q["tictactoe"][mode] = q["connect4"][mode]
-    return q
+    return json.loads(text[text.index("{"):text.rindex("}") + 1])
+
+
+def boards_for(topic):
+    """Memory Pairs is only for topics whose questions make good pairs: the ones with a "memory" entry."""
+    return [b for b, _ in BOARDS if b != "memory" or "memory" in topic]
 
 
 def pdf_name(title, board, mode):
@@ -47,7 +40,7 @@ def pdf_name(title, board, mode):
 
 
 def game_page(slug, title, board, mode):
-    own = " data-load" if slug in OWN_QUESTIONS else ""
+    own = " data-load" if slug in OWN_QUESTIONS and board != "memory" else ""
     return f"""<!DOCTYPE html>
 <html lang="en-GB">
 <head>
@@ -56,10 +49,8 @@ def game_page(slug, title, board, mode):
 <title>{esc(title)}: {dict(BOARDS)[board]}, {dict(MODES)[mode]}</title>
 <link rel="stylesheet" href="../shared/game.css">
 </head>
-<body data-board="{board}" data-mode="{mode}"{own}>
-<script src="../questions/{slug}.js"></script>
-<script src="../shared/diagrams.js"></script>
-<script src="../shared/game.js"></script>
+<body data-topic="{slug}" data-board="{board}" data-mode="{mode}"{own}>
+<script src="../shared/start.js"></script>
 </body>
 </html>
 """
@@ -90,38 +81,44 @@ mjx-container { margin: 0 !important; font-size: 108% !important; }
 table:has(.pic) .o { width: 29%; } table:has(.pic) .a { width: 14%; }
 .diagram { flex: none; height: min(calc(var(--h) * .13mm), 23mm); width: auto; max-width: 34mm; display: block; }
 .diagram text { fill: currentColor; font-family: Arial, sans-serif; font-weight: 700; } .diagram .v { font-family: "Times New Roman", serif; font-style: italic; font-size: 1.12em; }
+.nb { white-space: nowrap; }
+.two td { width: 45.5%; } .two td.n { width: 9%; } .two td.a { width: 45.5%; }
 .a .diagram, .w .diagram { height: 9mm; --dbg: #fff; } .w .diagram { display: inline-block; vertical-align: middle; }
 """
 
 
-def handout_html(title, board, mode, bank):
-    name = f"{title} {dict(BOARDS)[board]}"
+def handout_html(title, board, mode, bank, cards=("Card", "Matching card")):
+    """bank is the game's list from shared/words.js: questions, matched pairs of questions, or pairs of cards"""
     cats = {}
     for q in bank:
         cats.setdefault(q["t"], []).append(q)
     wrong = lambda q: "".join(f'<span class="w">{w}</span> ' for w in q["w"])
+    many = lambda n, word: f"{n} {word}{'' if n == 1 else 's'}"
+    versus = "Red Team vs Yellow Team" if mode == "teams" else "Students vs Teacher"
+    if board == "memory":
+        heads, what = ["No.", *cards], f"{many(len(bank), 'pair')} in {len(cats)} {'category' if len(cats) == 1 else 'categories'}. Each row is one pair of cards."
+    elif mode == "students":
+        heads, what = ["#", "Question", "Answer", "Other options"], many(len(bank), "question")
+    else:
+        heads, what = ["Pair", "", "Question", "Answer", "Other options"], many(len(bank), "matched pair")
     out, n = [], 0
     for cat, qs in cats.items():
-        cols = 4 if mode == "students" else 5
         rows = ""
-        first = "#" if mode == "students" else "Pair"
-        head = f'<tr class="cat"><th colspan="{cols}">{cat}</th></tr><tr class="head"><th>{first}</th>{"" if mode == "students" else "<th></th>"}<th>Question</th><th>Answer</th><th>Other options</th></tr>'
+        head = f'<tr class="cat"><th colspan="{len(heads)}">{cat}</th></tr><tr class="head">{"".join(f"<th>{h}</th>" for h in heads)}</tr>'
         for i, q in enumerate(qs):
             n += 1
-            if mode == "students":
+            if board == "memory":
+                body = f'<tr><td class="n">{n}</td><td class="qq">{q["q"]}</td><td class="a">{q["a"]}</td></tr>'
+            elif mode == "students":
                 body = f'<tr><td class="n">{n}</td><td class="qq">{q["q"]}</td><td class="a">{q["a"]}</td><td class="o">{wrong(q)}</td></tr>'
             else:
                 cells = [f'<td class="ab">{k}</td><td class="qq">{q[k]["q"]}</td><td class="a">{q[k]["a"]}</td><td class="o">{wrong(q[k])}</td>' for k in "AB"]
                 body = f'<tr><td class="n" rowspan="2">{n}</td>{cells[0]}</tr><tr class="b">{cells[1]}</tr>'
             # the heading stays on the same page as the first question
             rows += f'<tbody class="pair">{head if i == 0 else ""}{body}</tbody>'
-        out.append(f'<table style="--c:{qs[0]["c"]}">{rows}</table>')
-    if mode == "teams":
-        name += ": Red vs Yellow"
-        sub = f"Red Team vs Yellow Team: {len(bank)} matched pairs"
-    else:
-        sub = f"Students vs Teacher: {len(bank)} questions"
-    return f'<section><h1>{esc(name)}</h1><div class="sub">{sub}</div>{"".join(out)}</section>'
+        out.append(f'<table{" class=two" if board == "memory" else ""} style="--c:{qs[0]["c"]}">{rows}</table>')
+    name = f"{title} {dict(BOARDS)[board]}" + (": Red vs Yellow" if mode == "teams" else "")
+    return f'<section><h1>{esc(name)}</h1><div class="sub">{versus}: {what}</div>{"".join(out)}</section>'
 
 
 def make_handouts(jobs):
@@ -135,16 +132,23 @@ def make_handouts(jobs):
         browser = p.chromium.launch(channel="chrome")
         page = browser.new_page()
         page.set_content(page_html)
-        page.add_script_tag(path=str(ROOT / "shared" / "diagrams.js"))
+        for part in ("words", "diagrams"):
+            page.add_script_tag(path=str(ROOT / "shared" / f"{part}.js"))
         page.wait_for_function("window.MathJax && MathJax.startup && MathJax.startup.promise")
         page.evaluate("() => MathJax.startup.promise")
-        for i, (path, title, content) in enumerate(jobs, 1):
+        for i, (path, topic, board, mode) in enumerate(jobs, 1):
+            bank = page.evaluate("([q, board, mode]) => board === 'memory' ? pairsFor(q) : questionsFor(q, board, mode)", [topic, board, mode])
+            own = topic["memory"] if board == "memory" and isinstance(topic["memory"], dict) else {}
+            title, content = path.stem.replace("_", " "), handout_html(topic["title"], board, mode, bank, own.get("cards", ("Card", "Matching card")))
             bad = page.evaluate("""async ([title, content]) => {
                 document.title = title;
                 MathJax.typesetClear();
                 document.body.innerHTML = content;
-                document.querySelectorAll('.qq').forEach(e => { const d = diagramFor(e.innerHTML); if (d) e.innerHTML = `<div class="pic"><div>${e.innerHTML}</div>${d}</div>`; });
-                document.querySelectorAll('.a, .w').forEach(e => { const d = diagramFor(e.innerHTML); if (d) e.innerHTML = d; });
+                const cards = !!document.querySelector('.two');       // a card is words only, unless its match is a picture
+                document.querySelectorAll('.qq, .a, .w, .cat th').forEach(e => {
+                  const words = e.innerHTML, d = e.matches('.cat th') || cards && e.matches('.qq') ? '' : diagramFor(words);
+                  e.innerHTML = !d ? tidy(words) : e.matches('.qq') ? `<div class="pic"><div>${tidy(words)}</div>${d}</div>` : d;
+                });
                 await MathJax.typesetPromise();
                 await document.fonts.ready;
                 return [...document.querySelectorAll('mjx-merror, [data-mjx-error], mjx-mtext[style*="red"], mjx-mstyle[style*="red"]')].map(e => e.textContent)
@@ -169,15 +173,18 @@ def sid(strand):
 
 def home(topics, titles):
     blocks, strand = [], None
+    names = "".join(f"<span>{name}</span>" for _, name in BOARDS)
     for t in topics:
         if t["strand"] != strand:
             if strand:
                 blocks.append("</section>")
             strand = t["strand"]
             blocks.append(f'<section class="strand" id="{sid(strand)}"><h2>{esc(strand)}</h2>'
-                          '<div class="cols" aria-hidden="true"><span></span><span>Connect 4</span><span>Tic-Tac-Toe</span></div>')
+                          f'<div class="cols" aria-hidden="true"><span></span>{names}</div>')
         cells = ""
         for board, bname in BOARDS:
+            if board not in t["boards"]:
+                continue
             links = ""
             for mode, mname in MODES:
                 f = folder(t["slug"], board, mode)
@@ -189,7 +196,7 @@ def home(topics, titles):
     blocks.append("</section>")
     page = (ROOT / "tools" / "home.html").read_text()
     jump = " ".join(f'<a href="#{sid(s)}">{esc(s)}</a>' for s in dict.fromkeys(t["strand"] for t in topics))
-    return page.replace("{{JUMP}}", jump).replace("{{TOPICS}}", "\n".join(blocks)).replace("{{COUNT}}", str(len(topics)))
+    return page.replace("{{JUMP}}", jump).replace("{{TOPICS}}", "\n".join(blocks)).replace("{{COUNT}}", str(len(topics))).replace("{{MEMORY}}", str(sum("memory" in t["boards"] for t in topics)))
 
 
 def main():
@@ -200,21 +207,15 @@ def main():
     for t in topics:
         q = load(t["slug"])
         titles[t["slug"]] = q["title"]
+        t["boards"] = boards_for(q)
         if only and t["slug"] not in only:
             continue
-        for board, _ in BOARDS:
+        for board in t["boards"]:
             for mode, _ in MODES:
                 d = ROOT / folder(t["slug"], board, mode)
                 d.mkdir(exist_ok=True)
                 (d / "index.html").write_text(game_page(t["slug"], q["title"], board, mode))
-                pdf = d / pdf_name(q["title"], board, mode)
-                jobs.append((pdf, pdf.stem.replace("_", " "), handout_html(q["title"], board, mode, q[board][mode])))
-    for old, new in MOVED.items():
-        d = ROOT / old
-        d.mkdir(exist_ok=True)
-        (d / "index.html").write_text(f'<!DOCTYPE html>\n<html lang="en-GB">\n<head>\n<meta charset="utf-8">\n<title>This game has moved</title>\n'
-                                      f'<meta http-equiv="refresh" content="0; url=../{new}/">\n<link rel="canonical" href="../{new}/">\n</head>\n'
-                                      f'<body><p>This game has moved: <a href="../{new}/">open it here</a>.</p></body>\n</html>\n')
+                jobs.append((d / pdf_name(q["title"], board, mode), q, board, mode))
     (ROOT / "index.html").write_text(home(topics, titles))
     if "--pages" not in args:
         make_handouts(jobs)
