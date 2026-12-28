@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Algebra, Percentages and Ratio: Red vs Yellow</title>
+
+  <style>
+    /* ---------- Colours and light/dark theme ---------- */
+    :root {
+      --bg: #fff;
+      --fg: #222;
+      --card: #fcebdd;
+      --line: #c95a12;
+      --board: #2f5dba;
+      --hole: #fcebdd;
+      --red: #b3231f;
+      --yel: #e8b100;
+      --ok: #3a7d44;
+      box-sizing: border-box;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #16181d; --fg: #f1f1f1; --card: #2a2623; --hole: #d9c3b0;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #16181d; --fg: #f1f1f1; --card: #2a2623; --hole: #d9c3b0;
+    }
+    html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+    * { box-sizing: border-box; }
+
+    /* ---------- Page layout: exactly one screen tall, no scrolling ---------- */
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: Arial, Helvetica, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 6px;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+    }
+    h1 {
+      font-size: clamp(17px, 3.4vw, 24px);
+      margin: 0 0 6px;
+      padding: 4px 18px;
+      border: 2px solid var(--line);
+      border-radius: 10px;
+      text-align: center;
+    }
+    .top {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    #status {
+      padding: 6px 16px;
+      border-radius: 10px;
+      color: #fff;
+      font-weight: bold;
+      font-size: 18px;
+      background: var(--board);
+    }
+    button { font: inherit; cursor: pointer; }
+    #undobtn:disabled { opacity: .4; cursor: not-allowed; }
+    #newbtn, #undobtn {
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 2px solid var(--board);
+      background: var(--bg);
+      color: var(--board);
+      font-weight: bold;
+    }
+    #nextbtn {
+      padding: 6px 14px;
+      border-radius: 8px;
+      border: 2px solid var(--ok);
+      background: var(--ok);
+      color: #fff;
+      font-weight: bold;
+    }
+
+    /* ---------- Timer: one slider, the same for both teams (0 = no timer) ---------- */
+    #tally { display: flex; gap: 8px; justify-content: center; margin-bottom: 6px; flex: none; }
+    .tl-chip {
+      padding: 3px 12px; border-radius: 999px; font-weight: bold; font-size: 15px;
+      background: var(--tc); color: var(--tt); white-space: nowrap;
+    }
+    .tl-chip.r { --tc: var(--red); --tt: #fff; }
+    .tl-chip.y { --tc: var(--yel); --tt: #222; }
+    .pt .tl { background: rgba(255,255,255,.88); color: #222; padding: 1px 10px; border-radius: 999px; }
+    #timers { width: min(92vw, 560px); margin-bottom: 6px; flex: none; }
+    .trow {
+      display: flex; align-items: center; gap: 8px;
+      border: 3px solid var(--board); border-radius: 10px;
+      background: color-mix(in srgb, var(--board) 10%, var(--bg));
+      padding: 2px 10px; color: var(--board);
+    }
+    .trow .who {
+      background: var(--board); color: #fff; flex: none;
+      font-weight: bold; font-size: 15px; padding: 2px 10px; border-radius: 999px; white-space: nowrap;
+    }
+    .trow .tsec { flex: 1; min-width: 50px; accent-color: var(--board); }
+    .trow .tval { flex: none; min-width: 42px; text-align: right; font-weight: bold; font-size: 14px; }
+    .trow.off .tsec, .trow.off .tval { opacity: .45; }
+
+    /* ---------- Column arrow buttons ---------- */
+    #wrap {
+      /* width is set by fitBoard() in the script so the board fills the screen height exactly */
+      width: min(92vw, 560px);
+      flex: none;
+    }
+    #arrows {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 0;
+    }
+    #arrows button {
+      padding: 3px 0;
+      border-radius: 8px;
+      border: 2px solid var(--board);
+      background: var(--bg);
+      color: var(--board);
+      font-weight: bold;
+      margin: 0 7% 4px;
+    }
+    #arrows button:disabled { opacity: .3; cursor: not-allowed; }
+    #arrows.go button:not(:disabled) { background: var(--pc); color: var(--pt); border-color: var(--pc); }
+
+    /* ---------- Board: back panel, falling discs, blue frame on top ---------- */
+    #board { position: relative; aspect-ratio: 7 / 6; width: 100%; }
+    #back {
+      position: absolute; inset: 0;
+      background: var(--hole);
+      border-radius: 14px;
+    }
+    #discs, #frame {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+    }
+    .disc {
+      position: absolute;
+      border-radius: 50%;
+      animation: fall .6s cubic-bezier(.5, 0, .8, .6);
+    }
+    .disc.r { background: var(--red); }
+    .disc.y { background: var(--yel); }
+    .disc.win { box-shadow: inset 0 0 0 5px #fff; }
+    @media (max-height: 520px) { h1 { display: none; } }
+    @keyframes fall { from { transform: translateY(var(--from)); } }
+
+    /* ---------- Question pop-up: two questions, red theme and yellow theme ---------- */
+    #modal {
+      position: fixed; inset: 0;
+      background: rgba(0, 0, 0, .6);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 8px;
+    }
+    #modal.on { display: flex; }
+    #box {
+      --fs: 24px;                                /* question text size; set by fitQuestions() */
+      background: var(--bg);
+      border: 5px solid var(--board);
+      border-radius: 16px;
+      padding: 10px 14px;
+      width: min(99vw, 1500px);
+      height: 98vh;
+      height: 98dvh;
+      display: flex; flex-direction: column;
+      overflow: hidden;                          /* nothing scrolls: the text shrinks to fit */
+    }
+    #head {
+      display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap;
+      margin-bottom: 6px; font-weight: bold; flex: none; font-size: clamp(14px, 2.4vh, 24px);
+    }
+    #rnd { padding: 3px 12px; border-radius: 999px; background: var(--board); color: #fff; }
+    #cat { padding: 3px 12px; border-radius: 999px; color: #fff; }
+    #clock { display: none; align-items: center; gap: 10px; margin-bottom: 6px; flex: none; }
+    #clock.on { display: flex; }
+    #track {
+      flex: 1; height: 14px; border-radius: 8px; overflow: hidden;
+      background: color-mix(in srgb, var(--board) 12%, var(--bg)); border: 2px solid var(--board);
+    }
+    #bar { height: 100%; width: 100%; background: var(--board); transition: width .1s linear; }
+    #left { min-width: 40px; text-align: right; font-weight: bold; font-size: 22px; }
+
+    #panels {
+      flex: 1; min-height: 0;
+      display: grid; grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; gap: 10px;
+    }
+    @media (min-width: 640px) { #panels { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; } }
+    .panel {
+      --pc: var(--red); --pt: #fff;            /* panel colour, and text colour on it */
+      border: 5px solid var(--pc);
+      border-radius: 14px;
+      padding: 8px;
+      background: var(--bg);
+      box-shadow: 0 4px 14px rgba(0,0,0,.15);
+      display: flex; flex-direction: column; gap: 8px;
+      min-height: 0; overflow: hidden;
+    }
+    .panel.y { --pc: var(--yel); --pt: #222; }
+    .pt {
+      flex: none;
+      display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap;
+      background: var(--pc); color: var(--pt);
+      font-weight: bold; padding: 4px 10px; border-radius: 9px; font-size: clamp(15px, 2.4vh, 26px);
+    }
+    .pq {
+      flex: 1 1 0; min-height: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: color-mix(in srgb, var(--pc) 13%, var(--bg));
+      border: 3px solid var(--pc);
+      border-radius: 14px;
+      padding: 8px 14px;
+      text-align: center;
+      font-size: calc(var(--fs) * 1.25);
+      line-height: 1.35;
+    }
+    /* the question lives in one inline block, so words and maths flow together with normal spacing */
+    .qin { overflow-wrap: anywhere; }
+    .qin mjx-container { margin: 0 .22em; }
+    .qin mjx-container[jax="SVG"] svg { vertical-align: -.22em; }
+    .po { flex: 1.5 1 0; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 8px; }
+    .po button {
+      position: relative;
+      display: flex; align-items: center; justify-content: center;
+      padding: 4px calc(var(--fs) * 1.25);
+      border-radius: 14px;
+      border: 3px solid var(--pc);
+      background: var(--bg);
+      color: var(--fg);
+      font-size: calc(var(--fs) * .95);
+      font-weight: 600;
+      min-width: 0; overflow: hidden;
+      box-shadow: 0 2px 0 color-mix(in srgb, var(--pc) 55%, transparent);
+      transition: transform .08s, background .12s;
+    }
+    /* A / B / C / D badge: a circle in the team's colour, top-left corner */
+    @media (max-width: 639px) {                       /* phones: smaller badge, more room for the answer */
+      .po button { padding: 4px calc(var(--fs) * 1.05); }
+      .po .lt { top: 4px !important; left: 4px !important; width: calc(var(--fs) * .95) !important; height: calc(var(--fs) * .95) !important; }
+    }
+    .po .lt {
+      position: absolute; top: 7px; left: 7px;
+      width: calc(var(--fs) * 1.15); height: calc(var(--fs) * 1.15);
+      border-radius: 50%;
+      background: var(--pc); color: var(--pt);
+      font-size: calc(var(--fs) * .62); font-weight: 700; line-height: 1;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .po .ov { overflow-wrap: anywhere; display: flex; align-items: center; justify-content: center; }
+    .po .ov mjx-container { margin: 0 .1em; display: flex !important; align-items: center; }
+    .po .ov mjx-container svg { vertical-align: middle; }
+    .po.wait button { pointer-events: none; }                       /* thinking time: read only */
+    .po button:not(:disabled):hover { background: color-mix(in srgb, var(--pc) 16%, var(--bg)); transform: translateY(-1px); }
+    .po button.sel  { background: var(--pc); color: var(--pt); }
+    .po button.sel .lt, .po button.good .lt, .po button.bad .lt { background: #fff; color: #222; }
+    .po button.good { background: var(--ok); color: #fff; border-color: var(--ok); }
+    .po button.bad  { background: #555; color: #fff; border-color: #555; text-decoration: line-through; }
+    .res { font-weight: bold; }
+
+    #foot { flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
+    #msg { font-weight: bold; font-size: clamp(14px, 2.4vh, 24px); text-align: center; }
+    #go {
+      padding: 8px 18px; border-radius: 10px; border: 2px solid var(--ok);
+      background: var(--ok); color: #fff; font-weight: bold; font-size: 17px;
+    }
+    #go:disabled { opacity: .4; cursor: not-allowed; }
+    /* Skip: swap this round's pair for another one (same round, nothing scored) */
+    #skip {
+      display: none;
+      padding: 8px 16px; border-radius: 10px; border: 2px solid var(--board);
+      background: var(--bg); color: var(--fg); font-weight: bold; font-size: 17px;
+    }
+    #skip.on { display: inline-block; }
+    #skip:hover { background: color-mix(in srgb, var(--board) 14%, var(--bg)); }
+    /* one answer per row: used when it lets long answers (e.g. whole identities) be bigger */
+    .po.one { grid-template-columns: 1fr; }
+
+    /* Maths (MathJax) inherits the surrounding text colour */
+    mjx-container { color: inherit; }
+    mjx-container svg { vertical-align: middle; }
+  </style>
+
+  <!-- MathJax draws the LaTeX maths as SVG -->
+  <script>window.MathJax = { svg: { fontCache: "none" } };</script>
+  <script async src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+</head>
+
+<body>
+  <h1>Algebra, Percentages and Ratio: Red vs Yellow</h1>
+
+  <div class="top">
+    <div id="status"></div>
+    <button id="nextbtn">▶ Questions</button>
+    <button id="undobtn">↶ Undo</button>
+    <button id="newbtn">New Game</button>
+  </div>
+
+  <div id="tally"><span class="tl-chip r" id="t0"></span><span class="tl-chip y" id="t1"></span></div>
+
+  <div id="timers">
+    <div class="trow off" title="Seconds of thinking time for both teams. 0 = no timer.">
+      <span class="who">⏱ Timer</span>
+      <input type="range" id="tsec" class="tsec" min="0" max="60" step="1" value="0"
+             aria-label="Thinking time in seconds for both teams (0 = no timer)">
+      <span id="tval" class="tval"></span>
+    </div>
+  </div>
+
+  <div id="wrap">
+    <div id="arrows"></div>
+    <div id="board">
+      <div id="back"></div>
+      <div id="discs"></div>
+      <svg id="frame" viewBox="0 0 7 6" preserveAspectRatio="none"></svg>
+    </div>
+  </div>
+
+  <div id="modal">
+    <div id="box">
+      <div id="head"><span id="rnd"></span><span id="cat"></span></div>
+      <div id="clock"><div id="track"><div id="bar"></div></div><div id="left"></div></div>
+      <div id="panels">
+        <div class="panel r" id="p0"><div class="pt"><span class="nm"></span><span class="tl"></span><span class="res"></span></div><div class="pq"></div><div class="po"></div></div>
+        <div class="panel y" id="p1"><div class="pt"><span class="nm"></span><span class="tl"></span><span class="res"></span></div><div class="pq"></div><div class="po"></div></div>
+      </div>
+      <div id="foot"><button id="skip" title="Swap this pair of questions for a different pair">Skip ⏭</button><div id="msg"></div><button id="go"></button></div>
+    </div>
+  </div>
+
+<script>
+/* =====================================================================
+   QUESTION BANK  (injected by scripts/build_game.py)
+   Each entry is a matched PAIR from one category:
+     c = category colour, t = category name,
+     A / B = { q: question (HTML/LaTeX), a: right answer, w: 3 wrong answers }
+   Each round one pair is shown: one question for Red Team, the other for
+   Yellow Team (which team gets A or B is random). Same category, same difficulty.
+   Maths is LaTeX written as \\( ... \\) and drawn by MathJax.
+   ===================================================================== */
+const BANK = [{"c": "#2f5dba", "t": "Algebraic products", "A": {"q": "Expand \\(-2a(3a-5)\\)", "a": "\\(-6a^2+10a\\)", "w": ["\\(-6a^2-10a\\)", "\\(6a^2+10a\\)", "\\(-6a^2-5\\)"]}, "B": {"q": "Expand \\(-3b(2b-7)\\)", "a": "\\(-6b^2+21b\\)", "w": ["\\(-6b^2-21b\\)", "\\(6b^2+21b\\)", "\\(-6b^2-7\\)"]}}, {"c": "#2f5dba", "t": "Algebraic products", "A": {"q": "Expand and simplify \\(2(3x-1)+4(x+5)\\)", "a": "\\(10x+18\\)", "w": ["\\(10x+22\\)", "\\(10x+4\\)", "\\(10x+16\\)"]}, "B": {"q": "Expand and simplify \\(3(4x-2)+5(x+3)\\)", "a": "\\(17x+9\\)", "w": ["\\(17x+21\\)", "\\(17x+1\\)", "\\(7x+9\\)"]}}, {"c": "#2f5dba", "t": "Algebraic products", "A": {"q": "Expand and simplify \\((x+3)(x+5)\\)", "a": "\\(x^2+8x+15\\)", "w": ["\\(x^2+15x+8\\)", "\\(x^2+8x+8\\)", "\\(x^2+15\\)"]}, "B": {"q": "Expand and simplify \\((x+4)(x+6)\\)", "a": "\\(x^2+10x+24\\)", "w": ["\\(x^2+24x+10\\)", "\\(x^2+10x+10\\)", "\\(x^2+24\\)"]}}, {"c": "#2f5dba", "t": "Algebraic products", "A": {"q": "Expand and simplify \\((x-4)(x+7)\\)", "a": "\\(x^2+3x-28\\)", "w": ["\\(x^2-3x-28\\)", "\\(x^2+3x+28\\)", "\\(x^2+11x-28\\)"]}, "B": {"q": "Expand and simplify \\((x-5)(x+8)\\)", "a": "\\(x^2+3x-40\\)", "w": ["\\(x^2-3x-40\\)", "\\(x^2+3x+40\\)", "\\(x^2+13x-40\\)"]}}, {"c": "#2f5dba", "t": "Algebraic products", "A": {"q": "Expand and simplify \\((2x+1)(x+6)\\)", "a": "\\(2x^2+13x+6\\)", "w": ["\\(2x^2+7x+6\\)", "\\(2x^2+12x+6\\)", "\\(2x^2+13x+7\\)"]}, "B": {"q": "Expand and simplify \\((3x+2)(x+5)\\)", "a": "\\(3x^2+17x+10\\)", "w": ["\\(3x^2+7x+10\\)", "\\(3x^2+15x+10\\)", "\\(3x^2+17x+7\\)"]}}, {"c": "#2f5dba", "t": "Algebraic products", "A": {"q": "Expand and simplify \\((3x-2)(2x-5)\\)", "a": "\\(6x^2-19x+10\\)", "w": ["\\(6x^2-11x+10\\)", "\\(6x^2-19x-10\\)", "\\(6x^2+19x+10\\)"]}, "B": {"q": "Expand and simplify \\((2x-3)(4x-1)\\)", "a": "\\(8x^2-14x+3\\)", "w": ["\\(8x^2-10x+3\\)", "\\(8x^2-14x-3\\)", "\\(8x^2+14x+3\\)"]}}, {"c": "#2f5dba", "t": "Algebraic products", "A": {"q": "Expand and simplify \\((x+6)^2\\)", "a": "\\(x^2+12x+36\\)", "w": ["\\(x^2+36\\)", "\\(x^2+6x+36\\)", "\\(x^2+12x+12\\)"]}, "B": {"q": "Expand and simplify \\((x+9)^2\\)", "a": "\\(x^2+18x+81\\)", "w": ["\\(x^2+81\\)", "\\(x^2+9x+81\\)", "\\(x^2+18x+18\\)"]}}, {"c": "#2f5dba", "t": "Algebraic products", "A": {"q": "Expand and simplify \\((x+8)(x-8)\\)", "a": "\\(x^2-64\\)", "w": ["\\(x^2+64\\)", "\\(x^2-16x-64\\)", "\\(x^2-16\\)"]}, "B": {"q": "Expand and simplify \\((x+9)(x-9)\\)", "a": "\\(x^2-81\\)", "w": ["\\(x^2+81\\)", "\\(x^2-18x-81\\)", "\\(x^2-18\\)"]}}, {"c": "#2f5dba", "t": "Algebraic products", "A": {"q": "Expand and simplify \\((x+3)^2-(x-2)(x+4)\\)", "a": "\\(4x+17\\)", "w": ["\\(4x+1\\)", "\\(8x+17\\)", "\\(4x-17\\)"]}, "B": {"q": "Expand and simplify \\((x+4)^2-(x-1)(x+5)\\)", "a": "\\(4x+21\\)", "w": ["\\(4x+11\\)", "\\(8x+21\\)", "\\(4x-21\\)"]}}, {"c": "#2f5dba", "t": "Algebraic products", "A": {"q": "Which of these is an identity?", "a": "\\((n+3)^2-(n-3)^2=12n\\)", "w": ["\\(2n+3=11\\)", "\\(n^2=16\\)", "\\(3n+5\\)"]}, "B": {"q": "Which of these is an identity?", "a": "\\((n+5)^2-(n-5)^2=20n\\)", "w": ["\\(5n-2=13\\)", "\\(n^2=25\\)", "\\(4n+7\\)"]}}, {"c": "#1e8a4c", "t": "Percentages", "A": {"q": "Increase £240 by 15%.", "a": "£276", "w": ["£36", "£204", "£255"]}, "B": {"q": "Increase £320 by 15%.", "a": "£368", "w": ["£48", "£272", "£335"]}}, {"c": "#1e8a4c", "t": "Percentages", "A": {"q": "Decrease 560 kg by 35%.", "a": "364 kg", "w": ["196 kg", "595 kg", "525 kg"]}, "B": {"q": "Decrease 480 kg by 35%.", "a": "312 kg", "w": ["168 kg", "648 kg", "445 kg"]}}, {"c": "#1e8a4c", "t": "Percentages", "A": {"q": "A jacket costs £80. In a sale the price is reduced by 25%. What is the sale price?", "a": "£60", "w": ["£55", "£20", "£105"]}, "B": {"q": "A coat costs £120. In a sale the price is reduced by 25%. What is the sale price?", "a": "£90", "w": ["£95", "£30", "£145"]}}, {"c": "#1e8a4c", "t": "Percentages", "A": {"q": "Sam earns £28,000 a year. The first £12,000 is tax-free and the rest is taxed at 20%. How much tax does Sam pay?", "a": "£3,200", "w": ["£5,600", "£2,400", "£1,600"]}, "B": {"q": "Priya earns £34,000 a year. The first £12,000 is tax-free and the rest is taxed at 20%. How much tax does Priya pay?", "a": "£4,400", "w": ["£6,800", "£2,400", "£2,200"]}}, {"c": "#1e8a4c", "t": "Percentages", "A": {"q": "A ticket rises in price from £45 to £54. What is the percentage increase?", "a": "20%", "w": ["9%", "16.7%", "120%"]}, "B": {"q": "A ticket rises in price from £60 to £78. What is the percentage increase?", "a": "30%", "w": ["18%", "23.1%", "130%"]}}, {"c": "#1e8a4c", "t": "Percentages", "A": {"q": "A laptop costs £360 after a 20% reduction. What was the original price?", "a": "£450", "w": ["£432", "£288", "£380"]}, "B": {"q": "A tablet costs £480 after a 20% reduction. What was the original price?", "a": "£600", "w": ["£576", "£384", "£500"]}}, {"c": "#1e8a4c", "t": "Percentages", "A": {"q": "After a 15% discount, a coat costs £51. What was the original price?", "a": "£60", "w": ["£58.65", "£43.35", "£66"]}, "B": {"q": "After a 15% discount, boots cost £68. What was the original price?", "a": "£80", "w": ["£78.20", "£57.80", "£83"]}}, {"c": "#1e8a4c", "t": "Percentages", "A": {"q": "A town's population increased by 8% to 54,000. What was it before the increase?", "a": "50,000", "w": ["49,680", "58,320", "46,000"]}, "B": {"q": "A town's population increased by 12% to 56,000. What was it before the increase?", "a": "50,000", "w": ["49,280", "62,720", "44,000"]}}, {"c": "#1e8a4c", "t": "Percentages", "A": {"q": "Work out the simple interest on £2,500 invested at 3% per year for 4 years.", "a": "£300", "w": ["£75", "£2,800", "£313.78"]}, "B": {"q": "Work out the simple interest on £3,000 invested at 4% per year for 3 years.", "a": "£360", "w": ["£120", "£3,360", "£374.59"]}}, {"c": "#1e8a4c", "t": "Percentages", "A": {"q": "£4,000 is invested at 2.5% compound interest per year. What is it worth after 3 years?", "a": "£4,307.56", "w": ["£4,300.00", "£4,202.50", "£4,076.88"]}, "B": {"q": "£6,000 is invested at 3% compound interest per year. What is it worth after 3 years?", "a": "£6,556.36", "w": ["£6,540.00", "£6,365.40", "£6,180.00"]}}, {"c": "#8e44ad", "t": "Ratio and proportion", "A": {"q": "Simplify the ratio \\(24:36\\)", "a": "\\(2:3\\)", "w": ["\\(4:6\\)", "\\(12:18\\)", "\\(3:2\\)"]}, "B": {"q": "Simplify the ratio \\(20:50\\)", "a": "\\(2:5\\)", "w": ["\\(4:10\\)", "\\(10:25\\)", "\\(5:2\\)"]}}, {"c": "#8e44ad", "t": "Ratio and proportion", "A": {"q": "Share £250 in the ratio 2 : 3. What is the larger share?", "a": "£150", "w": ["£100", "£125", "£200"]}, "B": {"q": "Share £360 in the ratio 4 : 5. What is the larger share?", "a": "£200", "w": ["£160", "£180", "£240"]}}, {"c": "#8e44ad", "t": "Ratio and proportion", "A": {"q": "Share £480 in the ratio 3 : 5 : 7. What is the largest share?", "a": "£224", "w": ["£96", "£160", "£336"]}, "B": {"q": "Share £360 in the ratio 2 : 3 : 7. What is the largest share?", "a": "£210", "w": ["£60", "£90", "£180"]}}, {"c": "#8e44ad", "t": "Ratio and proportion", "A": {"q": "The ratio of boys to girls in a club is 4 : 5. There are 36 boys. How many girls are there?", "a": "45", "w": ["40", "41", "28.8"]}, "B": {"q": "The ratio of cats to dogs at a shelter is 5 : 6. There are 35 cats. How many dogs are there?", "a": "42", "w": ["41", "30", "7"]}}, {"c": "#8e44ad", "t": "Ratio and proportion", "A": {"q": "A recipe for 6 people uses 450 g of flour. How much flour is needed for 10 people?", "a": "750 g", "w": ["600 g", "270 g", "454 g"]}, "B": {"q": "A recipe for 8 people uses 600 g of rice. How much rice is needed for 12 people?", "a": "900 g", "w": ["400 g", "800 g", "604 g"]}}, {"c": "#8e44ad", "t": "Ratio and proportion", "A": {"q": "4 workers take 12 days to build a wall. How long would 6 workers take, at the same rate?", "a": "8 days", "w": ["18 days", "6 days", "10 days"]}, "B": {"q": "3 pumps empty a pool in 20 hours. How long would 5 pumps take?", "a": "12 hours", "w": ["33.3 hours", "8 hours", "15 hours"]}}, {"c": "#8e44ad", "t": "Ratio and proportion", "A": {"q": "\\(y\\) is directly proportional to \\(x\\). When \\(x=6\\), \\(y=15\\). Find \\(y\\) when \\(x=14\\).", "a": "\\(35\\)", "w": ["\\(33\\)", "\\(6.4\\)", "\\(36\\)"]}, "B": {"q": "\\(y\\) is directly proportional to \\(x\\). When \\(x=4\\), \\(y=18\\). Find \\(y\\) when \\(x=10\\).", "a": "\\(45\\)", "w": ["\\(24\\)", "\\(7.2\\)", "\\(46\\)"]}}, {"c": "#8e44ad", "t": "Ratio and proportion", "A": {"q": "\\(y\\) is inversely proportional to \\(x\\). When \\(x=3\\), \\(y=8\\). Find \\(y\\) when \\(x=12\\).", "a": "\\(2\\)", "w": ["\\(32\\)", "\\(4\\)", "\\(11\\)"]}, "B": {"q": "\\(y\\) is inversely proportional to \\(x\\). When \\(x=4\\), \\(y=15\\). Find \\(y\\) when \\(x=10\\).", "a": "\\(6\\)", "w": ["\\(37.5\\)", "\\(9\\)", "\\(21\\)"]}}, {"c": "#8e44ad", "t": "Ratio and proportion", "A": {"q": "\\(a:b=2:3\\) and \\(b:c=4:5\\). Find \\(a:b:c\\) in simplest form.", "a": "\\(8:12:15\\)", "w": ["\\(2:3:5\\)", "\\(8:12:5\\)", "\\(8:12:10\\)"]}, "B": {"q": "\\(a:b=3:4\\) and \\(b:c=6:7\\). Find \\(a:b:c\\) in simplest form.", "a": "\\(9:12:14\\)", "w": ["\\(3:4:7\\)", "\\(9:12:7\\)", "\\(9:12:6\\)"]}}, {"c": "#8e44ad", "t": "Ratio and proportion", "A": {"q": "Paint is made by mixing red and white in the ratio 3 : 2. Hannah uses 7.5 litres of red. How much white does she need?", "a": "5 litres", "w": ["3.75 litres", "11.25 litres", "4.5 litres"]}, "B": {"q": "Paint is made by mixing blue and white in the ratio 4 : 3. Omar uses 6 litres of blue. How much white does he need?", "a": "4.5 litres", "w": ["8 litres", "3.5 litres", "2.25 litres"]}}];
+
+// Team names: the first plays red, the second yellow. Set "teams" in the questions JSON to change.
+const TEAMS = ["Red Team", "Yellow Team"];
+const poss = (name) => name + (/s$/i.test(name) ? "’" : "’s");
+
+/* =====================================================================
+   GAME STATE
+   board[row][col]: 0 = empty, 1 = Red, 2 = Yellow   (row 0 is the top)
+
+   phase:  idle    waiting for "▶ Questions"
+           think   both questions on screen, timer running, answers locked
+           answer  thinking time over: pick an answer for each team
+           reveal  answers marked; teacher presses the button to carry on
+           place   a team that earned a counter chooses a column
+           over    someone has won, or the board is full
+   ===================================================================== */
+let board, phase, over, pool, round, cur;
+let nextFirst = 1;     // team to place first the next time BOTH teams are right (1 = Red)
+let queue = [];         // teams (1/2) still to place a counter this round, in order
+let hist = [];          // placed counters, used by Undo
+let picks = [null, null];
+let score = [{ ok: 0, n: 0 }, { ok: 0, n: 0 }];   // per team: answered correctly / questions asked so far
+let timerId = null;
+
+const $ = (id) => document.getElementById(id);
+const arrows = $("arrows");
+const RED = "var(--red)", YEL = "var(--yel)";
+
+/* =====================================================================
+   ONE-TIME SETUP
+   ===================================================================== */
+for (let c = 0; c < 7; c++) {
+  const button = document.createElement("button");
+  button.textContent = "▼ " + (c + 1);
+  button.onclick = () => dropDisc(c);
+  arrows.append(button);
+}
+
+{
+  let holes = "";
+  for (let r = 0; r < 6; r++) {
+    for (let c = 0; c < 7; c++) {
+      holes += `<circle cx="${c + .5}" cy="${r + .5}" r=".43" fill="#000"/>`;
+    }
+  }
+  $("frame").innerHTML =
+    `<defs><mask id="m"><rect width="7" height="6" fill="#fff"/>${holes}</mask></defs>` +
+    `<rect width="7" height="6" rx=".18" fill="#2f5dba" mask="url(#m)"/>`;
+}
+
+// Timer slider: 0 = no timer, 1 to 60 = seconds of thinking time for both teams
+function showTimerSetting() {
+  const secs = +$("tsec").value;
+  $("tval").textContent = secs ? secs + " s" : "off";
+  $("tsec").parentElement.classList.toggle("off", !secs);
+}
+$("tsec").oninput = showTimerSetting;
+showTimerSetting();
+
+/* =====================================================================
+   HELPERS
+   ===================================================================== */
+// Category rotation: each new game puts the categories in a random order and then takes them
+// in turn, so once a category has come up it can't come up again until every other category
+// has had a turn. PER_CAT questions in a row share a category: each round's matched pair comes from the next category.
+// Skip swaps in a question from a DIFFERENT category without moving the rotation on, so the
+// next turn carries on with the original order. The skipped question goes to the back of the
+// queue, so it can't come up again until every other question in its category has been used.
+// Within a category, questions come from the shuffled pool and don't repeat until all of that
+// category's questions have been used.
+const PER_CAT = 1;
+let catOrder = [];    // this game's category order (set on the first question)
+let catNext = 0;      // turns/rounds drawn from the rotation so far (skips don't count)
+let slotCat = null;   // the category the rotation gave this turn/round
+let curCat = null;    // the category of the question(s) on screen
+let curItem = null;   // the question (or pair) on screen
+function fromCat(cat) {
+  if (!pool.some((x) => x.t === cat)) pool.push(...shuffle(BANK.filter((x) => x.t === cat)));
+  curCat = cat;
+  curItem = pool.splice(pool.findIndex((x) => x.t === cat), 1)[0];   // first one of that category in the pool
+  return curItem;
+}
+function nextFromPool() {
+  if (!catOrder.length) catOrder = shuffle([...new Set(BANK.map((x) => x.t))]);
+  slotCat = catOrder[Math.floor(catNext++ / PER_CAT) % catOrder.length];
+  return fromCat(slotCat);
+}
+function skipFromPool() {
+  if (curItem) pool.push(curItem);   // skipped: back of the queue, after every other question in its category
+  let others = catOrder.filter((c) => c !== slotCat && c !== curCat);
+  if (!others.length) others = catOrder.filter((c) => c !== curCat);
+  return fromCat(others.length ? others[Math.floor(Math.random() * others.length)] : curCat);
+}
+
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+// Shows each team's tally (correct / asked) on the front page and in the pop-up
+function showTally() {
+  [0, 1].forEach((i) => {
+    const t = score[i].ok + "/" + score[i].n;
+    $("t" + i).textContent = TEAMS[i] + "  " + t;
+    document.querySelector("#p" + i + " .tl").textContent = t;
+  });
+  if (typeof fitBoard === "function") setTimeout(fitBoard, 0);
+}
+
+const teamBg = (t) => (t === 1 ? RED : YEL);
+const teamFg = (t) => (t === 1 ? "#fff" : "#222");
+
+// Updates the status pill, the "▶ Questions" button, Undo and the arrow colours
+function status(message, t) {
+  const box = $("status");
+  let text, who = t || 0;
+  if (message) {
+    text = message;
+  } else if (phase === "place") {
+    who = queue[0];
+    text = TEAMS[who - 1] + ": pick a column";
+  } else {
+    text = "Round " + round;
+  }
+  box.textContent = text;
+  box.style.background = who ? teamBg(who) : "var(--board)";
+  box.style.color = who ? teamFg(who) : "#fff";
+  $("nextbtn").style.display = phase === "idle" ? "" : "none";
+  if (typeof fitBoard === "function" && $("arrows")) setTimeout(fitBoard, 0);
+  $("undobtn").disabled = !hist.length || !["idle", "place", "over"].includes(phase);
+  arrows.className = phase === "place" ? "go" : "";
+  if (phase === "place") {
+    arrows.style.setProperty("--pc", teamBg(who));
+    arrows.style.setProperty("--pt", teamFg(who));
+  }
+}
+
+function render(winningCells = []) {
+  [...$("discs").children].forEach((disc) => {
+    const isWinner = winningCells.some(
+      (cell) => cell[0] == disc.dataset.r && cell[1] == disc.dataset.c
+    );
+    disc.classList.toggle("win", isWinner);
+  });
+  [...arrows.children].forEach((button, c) => {
+    button.disabled = phase !== "place" || board[0][c] !== 0;
+  });
+}
+
+/* =====================================================================
+   STARTING A GAME
+   ===================================================================== */
+function newGame() {
+  stopTimer();
+  $("modal").classList.remove("on");
+  board = Array.from({ length: 6 }, () => Array(7).fill(0));
+  over = false;
+  phase = "idle";
+  round = 1;
+  nextFirst = 1;
+  queue = [];
+  hist = [];
+  pool = shuffle([...BANK]);
+  catOrder = [];
+  catNext = 0;
+  score = [{ ok: 0, n: 0 }, { ok: 0, n: 0 }];
+  showTally();
+  $("discs").innerHTML = "";
+  render();
+  status();
+}
+
+/* =====================================================================
+   ONE ROUND
+   1. "▶ Questions"  -> two matched questions appear (red theme + yellow theme)
+   2. THINK          -> shared timer runs; answers are locked
+   3. ANSWER         -> pick an answer for each team, then "Reveal answers"
+   4. REVEAL         -> right answers go green; each correct team earns a counter
+   5. PLACE          -> earning teams choose a column, one after the other
+   When both teams are right, the team that places first takes turns (Red the
+   first time, then Yellow, ...); it only switches on rounds where both were right, so
+   when both teams are right it stays fair, like turns in Connect 4.
+   ===================================================================== */
+function startRound(skip) {
+  if (phase !== "idle") return;
+  const pair = skip === true ? skipFromPool() : nextFromPool();   // Skip: a different category, rotation unchanged
+  // Which of the two matched questions goes to which team is random
+  const qs = Math.random() < .5 ? [pair.A, pair.B] : [pair.B, pair.A];
+  cur = { qs, correct: qs.map((q) => q.a) };
+  picks = [null, null];
+  phase = "think";
+
+  $("rnd").textContent = "Round " + round;
+  $("cat").innerHTML = pair.t;
+  $("cat").style.background = pair.c;
+
+  qs.forEach((q, i) => {
+    const panel = $("p" + i);
+    panel.querySelector(".nm").textContent = TEAMS[i];
+    panel.querySelector(".res").textContent = "";
+    const qbox = panel.querySelector(".pq");
+    qbox.innerHTML = '<div class="qin">' + q.q + '</div>';
+    const opts = panel.querySelector(".po");
+    opts.className = "po wait";
+    opts.innerHTML = "";
+    shuffle([q.a, ...q.w.slice(0, 3)]).forEach((value, k) => {
+      const b = document.createElement("button");
+      b.innerHTML = '<span class="lt">' + "ABCD"[k] + '</span><span class="ov">' + value + "</span>";
+      b.dataset.correct = value === q.a ? "1" : "";
+      b.onclick = () => choose(i, b);
+      opts.append(b);
+    });
+  });
+
+  $("msg").textContent = "Work it out: answers unlock when the time is up.";
+  $("go").textContent = "Answer now ▶";
+  $("go").disabled = false;
+  $("skip").classList.add("on");
+  $("modal").classList.add("on");
+  status();
+
+  const seconds = +$("tsec").value;                     // 0 means no timer
+  const ready = () => { fitQuestions(); startTimer(seconds); };
+  if (window.MathJax && MathJax.typesetPromise) {
+    MathJax.typesetPromise([$("modal")]).then(ready, ready);
+  } else {
+    ready();
+  }
+}
+
+// Sizes the question text as large as will fit (no scrolling): start big, shrink until
+// nothing overflows its panel, question box or option button.
+// Tries the 2x2 answer grid and one answer per row, and keeps whichever gives bigger text
+// (one per row wins for long answers such as "Which factorisation is WRONG?" identities).
+function sizeText() {
+  const box = $("box");
+  const wide = innerWidth >= 640;
+  let fs = Math.min(wide ? Math.min(innerWidth * 0.034, innerHeight * 0.07)
+                         : Math.min(innerWidth * 0.07, innerHeight * 0.04), 56);
+  const overflows = () =>
+    [...document.querySelectorAll(".panel")].some((p) => p.scrollHeight > p.clientHeight + 1) ||
+    [...document.querySelectorAll(".pq")].some((q) => q.scrollWidth > q.clientWidth + 1 || q.scrollHeight > q.clientHeight + 1) ||
+    [...document.querySelectorAll(".po button")].some((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1);
+  do {
+    box.style.setProperty("--fs", fs + "px");
+    fs -= 2;
+  } while (fs > 11 && overflows());
+  return fs + 2;
+}
+function fitQuestions() {
+  const opts = document.querySelectorAll(".po");
+  opts.forEach((o) => o.classList.remove("one"));
+  const grid = sizeText();
+  opts.forEach((o) => o.classList.add("one"));
+  const rows = sizeText();
+  if (rows < grid + 4) { opts.forEach((o) => o.classList.remove("one")); sizeText(); }
+}
+
+// Skip: swap this round's pair for a different pair (same round, nothing scored)
+function skipPair() {
+  if (!["think", "answer"].includes(phase)) return;
+  stopTimer();
+  phase = "idle";
+  startRound(true);    // a pair from a different category; the rotation doesn't move on
+}
+
+// Makes the front page exactly one screen tall: the board takes all the height left under the controls
+function fitBoard() {
+  const wrap = $("wrap"), board = $("board");
+  const top = wrap.getBoundingClientRect().top;
+  const free = innerHeight - top - 6 - arrows.offsetHeight;          // 6px = page padding
+  const maxW = innerWidth - 12;
+  const natural = Math.floor(free * 7 / 6);                          // width that fits at the natural 7:6 shape
+  let width, height;
+  if (natural <= maxW) {                                             // wide screen: height is the limit
+    width = Math.max(120, natural);
+    height = Math.max(100, free);
+  } else {                                                           // narrow screen: use the full width and
+    width = maxW;                                                    // stretch the board taller (max 1.5x) to
+    height = Math.min(free, Math.floor(maxW * 6 / 7 * 1.5));         // use up the screen height
+  }
+  wrap.style.width = width + "px";
+  board.style.aspectRatio = "auto";
+  board.style.height = height + "px";
+  $("timers").style.width = Math.min(maxW, Math.max(width, 360)) + "px";
+}
+addEventListener("resize", () => { fitBoard(); if ($("modal").classList.contains("on")) fitQuestions(); });
+
+/* ---------- Countdown (one clock, shared by both teams) ---------- */
+function stopTimer() {
+  clearInterval(timerId);
+  timerId = null;
+}
+
+function startTimer(seconds) {
+  stopTimer();
+  if (!seconds) { $("clock").classList.remove("on"); return; }   // no timer
+  $("clock").classList.add("on");
+  const end = Date.now() + seconds * 1000;
+  const tick = () => {
+    const left = Math.max(0, end - Date.now());
+    $("bar").style.width = (left / (seconds * 1000)) * 100 + "%";
+    $("left").textContent = Math.ceil(left / 1000);
+    if (left <= 0) toAnswer();
+  };
+  tick();
+  timerId = setInterval(tick, 100);
+}
+
+// Thinking time over (or "Answer now" pressed): unlock the answers
+function toAnswer() {
+  if (phase !== "think") return;
+  stopTimer();
+  phase = "answer";
+  $("clock").classList.remove("on");
+  document.querySelectorAll(".po").forEach((o) => o.classList.remove("wait"));
+  $("msg").textContent = "Pick an answer for each team, then reveal.";
+  $("go").textContent = "Reveal answers";
+  $("go").disabled = true;                 // until both teams have an answer
+}
+
+function choose(i, button) {
+  if (phase !== "answer") return;
+  [...$("p" + i).querySelectorAll(".po button")].forEach((b) => b.classList.remove("sel"));
+  button.classList.add("sel");
+  picks[i] = button;
+  $("go").disabled = !(picks[0] && picks[1]);
+}
+
+function reveal() {
+  phase = "reveal";
+  $("skip").classList.remove("on");
+  const ok = [0, 1].map((i) => picks[i].dataset.correct === "1");
+  [0, 1].forEach((i) => { score[i].n++; if (ok[i]) score[i].ok++; });   // tally for this round
+  showTally();
+  [0, 1].forEach((i) => {
+    const panel = $("p" + i);
+    panel.querySelectorAll(".po button").forEach((b) => {
+      b.disabled = true;
+      b.classList.remove("sel");
+      if (b.dataset.correct) b.classList.add("good");
+    });
+    if (!ok[i]) picks[i].classList.add("bad");
+    panel.querySelector(".res").textContent = ok[i] ? "✔ Correct" : "✘ Wrong";
+  });
+
+  // Fair order: when both teams are right, the team placing first takes turns.
+  // It only switches after a round where both were right (one correct team just places).
+  const first = nextFirst;
+  if (ok[0] && ok[1]) nextFirst = 3 - nextFirst;
+  queue = [first, 3 - first].filter((t) => ok[t - 1]);
+
+  let text;
+  if (queue.length === 2) {
+    text = "Both correct: " + TEAMS[first - 1] + " places first this round.";
+  } else if (queue.length === 1) {
+    text = TEAMS[queue[0] - 1] + " places a counter.";
+  } else {
+    text = "Nobody was right: no counters this round.";
+  }
+  $("msg").textContent = text;
+  $("go").textContent = queue.length ? "Place counter ▶" : "Next round ▶";
+  $("go").disabled = false;
+}
+
+function carryOn() {
+  $("modal").classList.remove("on");
+  if (queue.length) {
+    phase = "place";
+  } else {
+    round++;
+    phase = "idle";
+  }
+  render();
+  status();
+}
+
+function pressGo() {
+  if (phase === "think") toAnswer();
+  else if (phase === "answer") reveal();
+  else if (phase === "reveal") carryOn();
+}
+
+/* =====================================================================
+   PLACING A COUNTER AND CHECKING FOR A WIN
+   ===================================================================== */
+function dropDisc(col) {
+  if (phase !== "place") return;
+  const who = queue[0];
+  let row = 5;
+  while (row >= 0 && board[row][col]) row--;
+  if (row < 0) return;                                  // column is full
+
+  board[row][col] = who;
+  hist.push({ t: who, r: row, c: col, rd: round });
+  addDisc(row, col, who);
+
+  const winning = findWin(row, col, who);
+  if (winning) {
+    over = true;
+    phase = "over";
+    render(winning);
+    status("🏆 " + TEAMS[who - 1] + " wins!", who);
+    return;
+  }
+  if (board[0].every((cell) => cell !== 0)) {
+    over = true;
+    phase = "over";
+    render();
+    status("It’s a draw!");
+    return;
+  }
+  queue.shift();
+  if (!queue.length) {          // both teams have had their turn this round
+    round++;
+    phase = "idle";
+  }
+  render();
+  status();
+}
+
+function addDisc(row, column, who) {
+  const disc = document.createElement("div");
+  disc.className = "disc " + (who === 1 ? "r" : "y");
+  disc.dataset.r = row;
+  disc.dataset.c = column;
+  disc.style.cssText =
+    `left:${column * 100 / 7 + 100 / 7 * .07}%;` +
+    `top:${row * 100 / 6 + 100 / 6 * .07}%;` +
+    `width:${100 / 7 * .86}%;` +
+    `height:${100 / 6 * .86}%;` +
+    `--from:-${(row + 1.1) / .86 * 100}%`;
+  $("discs").append(disc);
+}
+
+function findWin(row, column, who) {
+  const directions = [[0, 1], [1, 0], [1, 1], [1, -1]];
+  for (const [dr, dc] of directions) {
+    const line = [[row, column]];
+    for (const step of [1, -1]) {
+      let r = row + dr * step;
+      let c = column + dc * step;
+      while (r >= 0 && r < 6 && c >= 0 && c < 7 && board[r][c] === who) {
+        line.push([r, c]);
+        r += dr * step;
+        c += dc * step;
+      }
+    }
+    if (line.length >= 4) return line;
+  }
+  return null;
+}
+
+/* =====================================================================
+   UNDO
+   Takes back the last counter and lets that team place it again
+   (for a mis-clicked column).
+   ===================================================================== */
+function undo() {
+  const last = hist.pop();
+  if (!last || !["idle", "place", "over"].includes(phase)) return;
+  board[last.r][last.c] = 0;
+  const disc = [...$("discs").children].find(
+    (d) => d.dataset.r == last.r && d.dataset.c == last.c
+  );
+  if (disc) disc.remove();
+  queue = [last.t, ...queue];
+  round = last.rd;
+  over = false;
+  phase = "place";
+  render();
+  status();
+}
+
+/* =====================================================================
+   START
+   ===================================================================== */
+$("nextbtn").onclick = startRound;
+$("go").onclick = pressGo;
+$("skip").onclick = skipPair;
+$("undobtn").onclick = undo;
+$("newbtn").onclick = newGame;
+newGame();
+</script>
+</body>
+</html>

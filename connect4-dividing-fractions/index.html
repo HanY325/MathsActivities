@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Dividing Fractions Connect 4</title>
+
+  <style>
+    /* ---------- Colours and light/dark theme ---------- */
+    :root {
+      --bg: #fff;
+      --fg: #222;
+      --card: #fcebdd;
+      --line: #c95a12;
+      --board: #2f5dba;
+      --hole: #fcebdd;
+      --red: #b3231f;
+      --yel: #e8b100;
+      --ok: #3a7d44;
+      box-sizing: border-box;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #16181d; --fg: #f1f1f1; --card: #2a2623; --hole: #d9c3b0;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #16181d; --fg: #f1f1f1; --card: #2a2623; --hole: #d9c3b0;
+    }
+    html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+    * { box-sizing: border-box; }
+
+    /* ---------- Page layout ---------- */
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: Arial, Helvetica, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px;
+    }
+    h1 {
+      font-size: clamp(20px, 4vw, 30px);
+      margin: 4px 0 10px;
+      padding: 8px 24px;
+      border: 2px solid var(--line);
+      border-radius: 12px;
+      text-align: center;
+    }
+    .top {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    #status {
+      padding: 10px 22px;
+      border-radius: 12px;
+      color: #fff;
+      font-weight: bold;
+      font-size: 20px;
+      background: var(--red);
+    }
+    button { font: inherit; cursor: pointer; }
+    #undobtn:disabled { opacity: .4; cursor: not-allowed; }
+    #newbtn, #undobtn {
+      padding: 10px 18px;
+      border-radius: 10px;
+      border: 2px solid var(--board);
+      background: var(--bg);
+      color: var(--board);
+      font-weight: bold;
+    }
+
+    /* ---------- Column arrow buttons ---------- */
+    #wrap { width: min(92vw, 560px); }
+    #arrows {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 0;
+    }
+    #arrows button {
+      padding: 8px 0;
+      border-radius: 8px;
+      border: 2px solid var(--board);
+      background: var(--bg);
+      color: var(--board);
+      font-weight: bold;
+      margin: 0 7% 8px;
+    }
+    #arrows button:disabled { opacity: .35; cursor: not-allowed; }
+
+    /* ---------- Board: back panel, falling discs, blue frame on top ---------- */
+    #board { position: relative; aspect-ratio: 7 / 6; width: 100%; }
+    #back {
+      position: absolute; inset: 0;
+      background: var(--hole);
+      border-radius: 14px;
+    }
+    #discs, #frame {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+    }
+    .disc {
+      position: absolute;
+      border-radius: 50%;
+      animation: fall .6s cubic-bezier(.5, 0, .8, .6);
+    }
+    .disc.r { background: var(--red); }
+    .disc.y { background: var(--yel); }
+    .disc.win { box-shadow: inset 0 0 0 5px #fff; }
+    @keyframes fall { from { transform: translateY(var(--from)); } }
+
+    /* ---------- Question pop-up ---------- */
+    #modal {
+      position: fixed; inset: 0;
+      background: rgba(0, 0, 0, .6);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    #modal.on { display: flex; }
+    #box {
+      background: var(--bg);
+      border-radius: 16px;
+      padding: 18px;
+      width: min(94vw, 720px);
+    }
+    #topic {
+      color: #fff;
+      text-align: center;
+      font-weight: bold;
+      padding: 10px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      font-size: 18px;
+    }
+    #q {
+      background: var(--card);
+      border: 2px solid var(--line);
+      border-radius: 12px;
+      padding: 22px 14px;
+      text-align: center;
+      font-size: clamp(22px, 5vw, 34px);
+      margin-bottom: 14px;
+    }
+    #opts {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    #opts button {
+      padding: 22px 8px;
+      border-radius: 12px;
+      border: 3px solid var(--line);
+      background: var(--bg);
+      color: var(--fg);
+      font-size: clamp(20px, 4.5vw, 28px);
+      font-weight: bold;
+    }
+    #opts button.good { background: var(--ok);  color: #fff; border-color: var(--ok); }
+    #opts button.bad  { background: var(--red); color: #fff; border-color: var(--red); }
+    #msg {
+      text-align: center;
+      font-weight: bold;
+      font-size: 20px;
+      margin-top: 12px;
+      min-height: 26px;
+    }
+
+    /* Maths (MathJax) inherits the surrounding text colour */
+    mjx-container { color: inherit; }
+    mjx-container svg { vertical-align: middle; }
+  </style>
+
+  <!-- MathJax draws the LaTeX maths as SVG -->
+  <script>window.MathJax = { svg: { fontCache: "none" } };</script>
+  <script async src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+</head>
+
+<body>
+  <h1>Dividing Fractions Connect 4</h1>
+
+  <div class="top">
+    <div id="status">Red team’s turn</div>
+    <button id="undobtn">↶ Undo</button>
+    <button id="newbtn">New Game</button>
+  </div>
+
+  <div id="wrap">
+    <div id="arrows"></div>
+    <div id="board">
+      <div id="back"></div>
+      <div id="discs"></div>
+      <svg id="frame" viewBox="0 0 7 6" preserveAspectRatio="none"></svg>
+    </div>
+  </div>
+
+  <div id="modal">
+    <div id="box">
+      <div id="topic"></div>
+      <div id="q"></div>
+      <div id="opts"></div>
+      <div id="msg"></div>
+    </div>
+  </div>
+
+<script>
+/* =====================================================================
+   FRACTION HELPERS
+   A fraction is stored as [numerator, denominator], e.g. 3/4 is [3, 4].
+   ===================================================================== */
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+
+function simplify([n, d]) {
+  const k = gcd(n, d);
+  return [n / k, d / k];
+}
+function multiply(x, y) { return simplify([x[0] * y[0], x[1] * y[1]]); }
+function divide(x, y)   { return simplify([x[0] * y[1], x[1] * y[0]]); }  // x ÷ y = x × (1/y)
+
+// Fraction -> LaTeX text (whole numbers are shown without a denominator)
+function toLatex([n, d]) {
+  return d === 1 ? String(n) : "\\dfrac{" + n + "}{" + d + "}";
+}
+const F = (n, d = 1) => [n, d];   // shorthand to write a fraction
+
+/* =====================================================================
+   QUESTION BANK  (42 questions)
+   Each question has: c = colour, t = topic name, q = question text (LaTeX),
+   x and y = the two numbers, so the answer is x ÷ y.
+   ===================================================================== */
+// Builds "x ÷ y = ?" questions from a list of [x, y] pairs
+function makeQuestions(colour, topic, pairs) {
+  return pairs.map(([x, y]) => ({
+    c: colour,
+    t: topic,
+    q: "\\(" + toLatex(x) + "\\div " + toLatex(y) + " = ?\\)",
+    x, y
+  }));
+}
+
+const BANK = [
+  ...makeQuestions("#c95a12", "Fraction ÷ Whole", [
+    [F(1,2), F(2)], [F(1,3), F(2)], [F(3,4), F(3)], [F(2,3), F(4)], [F(3,5), F(3)],
+    [F(4,5), F(2)], [F(1,4), F(2)], [F(2,5), F(2)], [F(3,8), F(3)], [F(5,6), F(5)]
+  ]),
+  ...makeQuestions("#3a7d44", "Whole ÷ Fraction", [
+    [F(2), F(1,2)], [F(3), F(1,3)], [F(4), F(1,2)], [F(2), F(2,3)], [F(6), F(2,3)],
+    [F(3), F(3,4)], [F(5), F(1,2)], [F(3), F(1,5)], [F(2), F(1,4)], [F(8), F(4,5)]
+  ]),
+  ...makeQuestions("#2f5dba", "Fraction ÷ Fraction", [
+    [F(1,2), F(1,4)], [F(1,3), F(1,6)], [F(2,3), F(1,3)], [F(3,4), F(1,4)], [F(3,4), F(3,8)],
+    [F(1,2), F(3,4)], [F(2,5), F(4,5)], [F(5,6), F(5,12)], [F(3,5), F(1,5)], [F(1,2), F(1,8)],
+    [F(2,3), F(4,9)], [F(7,8), F(7,16)], [F(3,10), F(3,5)]
+  ]),
+  // Word problems: [text, x, y]
+  ...[
+    ["A 2 m ribbon is cut into \\(\\frac{1}{4}\\) m pieces. How many pieces?", F(2), F(1,4)],
+    ["Three friends share \\(\\frac{1}{2}\\) of a pizza equally. What fraction does each get?", F(1,2), F(3)],
+    ["A \\(\\frac{3}{4}\\) L bottle fills \\(\\frac{1}{4}\\) L cups. How many cups?", F(3,4), F(1,4)],
+    ["A 4 kg bag of rice is split into \\(\\frac{2}{3}\\) kg bags. How many bags?", F(4), F(2,3)],
+    ["\\(\\frac{1}{3}\\) of a cake is shared by 2 people. What fraction does each get?", F(1,3), F(2)],
+    ["A 3 L jug of juice is poured into \\(\\frac{1}{2}\\) L glasses. How many glasses?", F(3), F(1,2)],
+    ["A baker uses \\(\\frac{1}{4}\\) kg of butter per cake. How many cakes can be made from \\(\\frac{3}{4}\\) kg?", F(3,4), F(1,4)],
+    ["\\(\\frac{2}{3}\\) of a pizza is shared equally by 4 people. What fraction of the pizza does each get?", F(2,3), F(4)],
+    ["A runner covers \\(\\frac{3}{4}\\) km in 3 minutes at a steady pace. How many km per minute?", F(3,4), F(3)]
+  ].map(([q, x, y]) => ({ c: "#12808a", t: "Word Problem", q, x, y }))
+];
+
+/* =====================================================================
+   GAME STATE
+   board[row][col]: 0 = empty, 1 = Red, 2 = Yellow   (row 0 is the top)
+   ===================================================================== */
+let board;          // the 6 x 7 grid
+let team;           // whose turn: 1 = Red, 2 = Yellow
+let over;           // true once someone has won or the board is full
+let pool;           // questions not yet asked this round
+let col;            // column the current team clicked
+let hist = [];      // move history, used by Undo
+
+const $ = (id) => document.getElementById(id);
+const arrows = $("arrows");
+
+/* =====================================================================
+   ONE-TIME SETUP
+   ===================================================================== */
+// The 7 column arrow buttons
+for (let c = 0; c < 7; c++) {
+  const button = document.createElement("button");
+  button.textContent = "▼ " + (c + 1);
+  button.onclick = () => pickColumn(c);
+  arrows.append(button);
+}
+
+// The blue frame: a blue rectangle with 42 round holes cut out using an SVG mask
+{
+  let holes = "";
+  for (let r = 0; r < 6; r++) {
+    for (let c = 0; c < 7; c++) {
+      holes += `<circle cx="${c + .5}" cy="${r + .5}" r=".43" fill="#000"/>`;
+    }
+  }
+  $("frame").innerHTML =
+    `<defs><mask id="m"><rect width="7" height="6" fill="#fff"/>${holes}</mask></defs>` +
+    `<rect width="7" height="6" rx=".18" fill="#2f5dba" mask="url(#m)"/>`;
+}
+
+/* =====================================================================
+   HELPERS
+   ===================================================================== */
+// Randomly reorders an array (Fisher-Yates shuffle)
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+// Updates the status box and the Undo button
+function status(message) {
+  const box = $("status");
+  const isRed = team === 1;
+  $("undobtn").disabled = !hist.length;
+  box.textContent = message || (isRed ? "Red" : "Yellow") + " team’s turn";
+  box.style.background = isRed ? "var(--red)" : "var(--yel)";
+  box.style.color = isRed ? "#fff" : "#222";
+}
+
+// Refreshes the winning-disc highlight and enables/disables the column arrows
+function render(winningCells = []) {
+  [...$("discs").children].forEach((disc) => {
+    const isWinner = winningCells.some(
+      (cell) => cell[0] == disc.dataset.r && cell[1] == disc.dataset.c
+    );
+    disc.classList.toggle("win", isWinner);
+  });
+  [...arrows.children].forEach((button, c) => {
+    button.disabled = over || board[0][c] !== 0;   // game over, or column full
+  });
+}
+
+/* =====================================================================
+   STARTING A GAME
+   ===================================================================== */
+function newGame() {
+  board = Array.from({ length: 6 }, () => Array(7).fill(0));
+  team = 1;
+  over = false;
+  hist = [];
+  pool = shuffle([...BANK]);
+  $("discs").innerHTML = "";
+  render();
+  status();
+}
+
+/* =====================================================================
+   TAKING A TURN
+   1. A column arrow is clicked  -> pickColumn  -> a question is shown
+   2. An answer is clicked       -> answer      -> correct: drop a disc
+                                                   wrong:   pass the turn
+   ===================================================================== */
+function pickColumn(c) {
+  if (over) return;
+  if (!pool.length) pool = shuffle([...BANK]);   // all questions used: reshuffle
+  const question = pool.pop();
+  col = c;
+  showQuestion(question);
+}
+
+function showQuestion(q) {
+  const correct = toLatex(divide(q.x, q.y));
+
+  // Wrong answers: x × y, and the answer flipped upside down
+  const wrong = [...new Set([
+    toLatex(multiply(q.x, q.y)),
+    toLatex(divide(q.y, q.x)),
+    toLatex(multiply(divide(F(1), q.x), q.y))
+  ])].filter((v) => v !== correct);
+
+  // If we still need more wrong answers, use nearby values (numerator + 1, + 2, ...)
+  const answer = divide(q.x, q.y);
+  for (let k = 1; wrong.length < 3; k++) {
+    const nearby = toLatex(simplify([answer[0] + k, answer[1]]));
+    if (nearby !== correct && !wrong.includes(nearby)) wrong.push(nearby);
+  }
+
+  const options = shuffle([correct, ...wrong.slice(0, 3)]);
+
+  $("topic").textContent = q.t;
+  $("topic").style.background = q.c;
+  $("q").innerHTML = q.q;
+  $("msg").textContent = "";
+
+  const optionBox = $("opts");
+  optionBox.innerHTML = "";
+  options.forEach((value, i) => {
+    const button = document.createElement("button");
+    button.innerHTML = "ABCD"[i] + ".&nbsp; \\(" + value + "\\)";
+    button.onclick = () => answerQuestion(button, value === correct, optionBox);
+    optionBox.append(button);
+  });
+
+  $("modal").classList.add("on");
+  if (window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise([$("modal")]);
+}
+
+function answerQuestion(button, isCorrect, optionBox) {
+  [...optionBox.children].forEach((b) => (b.disabled = true));
+  button.classList.add(isCorrect ? "good" : "bad");
+  $("msg").textContent = isCorrect
+    ? "Correct! Your disc drops."
+    : "Not quite. The other team’s turn.";
+
+  setTimeout(() => {
+    $("modal").classList.remove("on");
+    if (isCorrect) {
+      dropDisc();
+    } else {
+      hist.push({ t: team });     // remember the pass so Undo can reverse it
+      team = 3 - team;            // 1 <-> 2
+      status();
+    }
+  }, 1400);
+}
+
+/* =====================================================================
+   DROPPING A DISC AND CHECKING FOR A WIN
+   ===================================================================== */
+function dropDisc() {
+  // Find the lowest empty row in the chosen column
+  let row = 5;
+  while (row >= 0 && board[row][col]) row--;
+  if (row < 0) return;                       // column is full
+
+  board[row][col] = team;
+  hist.push({ t: team, r: row, c: col });
+  addDisc(row, col, team);
+
+  const winning = findWin(row, col);
+  if (winning) {
+    over = true;
+    render(winning);
+    status((team === 1 ? "Red" : "Yellow") + " team wins!");
+    return;
+  }
+
+  const boardFull = board[0].every((cell) => cell !== 0);
+  if (boardFull) {
+    over = true;
+    render();
+    status("It’s a draw!");
+  } else {
+    team = 3 - team;
+    render();
+    status();
+  }
+}
+
+// Creates the coloured disc, positioned over its hole, and animates it falling in
+function addDisc(row, column, who) {
+  const disc = document.createElement("div");
+  disc.className = "disc " + (who === 1 ? "r" : "y");
+  disc.dataset.r = row;
+  disc.dataset.c = column;
+  disc.style.cssText =
+    `left:${column * 100 / 7 + 100 / 7 * .07}%;` +
+    `top:${row * 100 / 6 + 100 / 6 * .07}%;` +
+    `width:${100 / 7 * .86}%;` +
+    `height:${100 / 6 * .86}%;` +
+    `--from:-${(row + 1.1) / .86 * 100}%`;
+  $("discs").append(disc);
+}
+
+// Looks for 4 in a row through the new disc. Returns the winning cells, or null.
+function findWin(row, column) {
+  const directions = [[0, 1], [1, 0], [1, 1], [1, -1]];   // across, down, two diagonals
+  for (const [dr, dc] of directions) {
+    const line = [[row, column]];
+    for (const step of [1, -1]) {                         // walk both ways along the line
+      let r = row + dr * step;
+      let c = column + dc * step;
+      while (r >= 0 && r < 6 && c >= 0 && c < 7 && board[r][c] === team) {
+        line.push([r, c]);
+        r += dr * step;
+        c += dc * step;
+      }
+    }
+    if (line.length >= 4) return line;
+  }
+  return null;
+}
+
+/* =====================================================================
+   UNDO
+   Reverses the last turn: removes the disc (if one was dropped) and gives
+   the turn back to the team that played it.
+   ===================================================================== */
+function undo() {
+  const last = hist.pop();
+  if (!last) return;
+
+  if (last.r != null) {                                   // the move was a dropped disc
+    board[last.r][last.c] = 0;
+    const disc = [...$("discs").children].find(
+      (d) => d.dataset.r == last.r && d.dataset.c == last.c
+    );
+    if (disc) disc.remove();
+  }
+  team = last.t;
+  over = false;
+  render();
+  status();
+}
+
+/* =====================================================================
+   START
+   ===================================================================== */
+$("undobtn").onclick = undo;
+$("newbtn").onclick = newGame;
+newGame();
+</script>
+</body>
+</html>

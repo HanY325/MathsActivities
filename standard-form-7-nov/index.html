@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Standard Form 4 in a Row</title>
+<style>
+:root{--bg:#fff;--fg:#222;--line:#2f5dba;--red:#b3231f;--yel:#e8b100;--ok:#3a7d44;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#16181d;--fg:#f1f1f1}}
+:root[data-theme="dark"]{--bg:#16181d;--fg:#f1f1f1}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:Arial,Helvetica,sans-serif;display:flex;flex-direction:column;align-items:center;padding:4px 10px;gap:4px;height:100vh;height:100dvh;overflow:hidden}
+#head{display:flex;align-items:center;justify-content:center;gap:4px 12px;flex-wrap:wrap}
+#stage{flex:1;min-height:0;width:100%;container-type:size;display:flex;align-items:center;justify-content:center}
+h1{font-size:clamp(18px,3.8vh,32px);margin:0;padding:2px 12px;border:2px solid var(--line);border-radius:12px;text-align:center}
+.top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center}
+#status{padding:3px 12px;border-radius:12px;color:#fff;font-weight:bold;font-size:clamp(16px,3.2vh,26px);background:var(--red)}
+button{font:inherit;cursor:pointer}
+#undobtn:disabled{opacity:.4;cursor:not-allowed}
+#newbtn,#undobtn{font-size:clamp(14px,2.8vh,22px);padding:3px 12px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--line);font-weight:bold}
+#rule{background:var(--line);color:#fff;font-weight:bold;font-size:clamp(14px,3vh,24px);padding:3px 14px;border-radius:12px;text-align:center}
+#frame{--s:min(100cqw,100cqh);--ax:clamp(18px,calc(var(--s)*.06),30px);display:grid;grid-template-columns:var(--ax) 1fr;grid-template-rows:var(--ax) 1fr;gap:3px;width:var(--s);height:var(--s)}
+#cols,#rows{display:grid;gap:clamp(3px,calc(var(--s)*.01),6px);font-weight:bold;font-size:clamp(12px,calc(var(--s)*.045),22px);color:var(--line)}
+#cols{grid-column:2;grid-template-columns:repeat(5,1fr)}
+#rows{grid-row:2;grid-template-rows:repeat(5,1fr)}
+#cols span,#rows span{display:flex;align-items:center;justify-content:center}
+#grid{grid-column:2;grid-row:2;display:grid;grid-template-columns:repeat(5,1fr);gap:clamp(3px,calc(var(--s)*.01),6px);width:100%;height:100%}
+.cell{position:relative}
+.cell{border-radius:10px;border:3px solid var(--line);background:var(--bg);font-size:calc(var(--s)*.1);font-weight:bold;display:flex;align-items:center;justify-content:center;padding:0;line-height:1;color:var(--fg)}
+.cell:disabled{cursor:default}
+.cell.r{color:var(--red)}
+.cell.y{color:var(--yel)}
+.cell.win{box-shadow:0 0 0 4px var(--fg)}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:16px}
+#modal.on{display:flex}
+#box{background:var(--bg);border-radius:16px;padding:14px;width:min(94vw,720px);max-height:96vh;max-height:96dvh;overflow:auto}
+#topic{color:#fff;text-align:center;font-weight:bold;padding:10px;border-radius:10px;margin-bottom:8px;font-size:clamp(14px,2.6vh,18px)}
+#q{background:color-mix(in srgb,var(--line) 12%,var(--bg));border:4px solid var(--line);border-radius:12px;padding:clamp(10px,3vh,22px) 14px;text-align:center;font-size:clamp(18px,min(5vw,4.6vh),34px);margin-bottom:10px}
+#opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#opts button{padding:clamp(10px,3vh,22px) 8px;border-radius:12px;border:4px solid var(--line);background:var(--bg);color:var(--fg);font-size:clamp(16px,min(4.5vw,3.8vh),28px);font-weight:bold}
+#opts button.good{background:var(--ok);color:#fff;border-color:var(--ok)}
+#opts button.bad{background:var(--red);color:#fff;border-color:var(--red)}
+#msg{text-align:center;font-weight:bold;font-size:clamp(14px,2.6vh,20px);margin-top:8px;min-height:22px}
+#settings{width:min(96vw,1100px);display:flex;flex-wrap:wrap;gap:6px}
+.srow{flex:1 1 280px;min-width:0;display:flex;align-items:center;gap:8px;border:2px solid var(--line);border-radius:12px;padding:2px 8px}
+.who{font-weight:bold;padding:1px 10px;border-radius:8px;min-width:76px;text-align:center;font-size:clamp(14px,2.6vh,20px)}
+.who.s{background:var(--red);color:#fff}
+.who.t{background:var(--yel);color:#222}
+.srow input[type=range]{flex:1;min-width:30px;width:0;margin:0}
+.srow.s input{accent-color:var(--red)}
+.srow.t input{accent-color:var(--yel)}
+.val{font-weight:bold;min-width:48px;text-align:right;font-size:clamp(14px,2.6vh,20px)}
+.srow label{display:flex;align-items:center;gap:5px;font-size:clamp(13px,2.3vh,18px);white-space:nowrap}
+#timer{display:none;align-items:center;gap:10px;margin-bottom:8px}
+#tnum{font-weight:bold;font-size:22px;min-width:62px;text-align:center;padding:4px 10px;border-radius:10px}
+#track{flex:1;height:16px;border-radius:8px;background:color-mix(in srgb,var(--fg) 15%,var(--bg));overflow:hidden}
+#tbar{height:100%;width:100%}
+mjx-container{color:inherit}
+mjx-container svg{vertical-align:middle}
+</style>
+<script>window.MathJax={svg:{fontCache:"none"}};</script>
+<script async src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+</head>
+<body>
+<div id="head">
+<h1>Standard Form 4 in a Row</h1>
+<div class="top">
+  <div id="status">Students’ turn</div>
+  <button id="undobtn">↶ Undo</button>
+  <button id="newbtn">New Game</button>
+</div>
+</div>
+<div id="rule">First team to get 4 in a row wins!</div>
+<div id="settings">
+  <div class="srow s"><span class="who s">Students</span><input type="range" id="rs" min="3" max="30" value="15"><span class="val" id="vs">15 s</span><label><input type="checkbox" id="ns"> No restriction</label></div>
+  <div class="srow t"><span class="who t">Teacher</span><input type="range" id="rt" min="3" max="30" value="15"><span class="val" id="vt">15 s</span><label><input type="checkbox" id="nt"> No restriction</label></div>
+</div>
+<div id="stage"><div id="frame"><div id="cols"></div><div id="rows"></div><div id="grid"></div></div></div>
+<div id="modal"><div id="box"><div id="topic"></div><div id="timer"><span id="tnum"></span><div id="track"><div id="tbar"></div></div></div><div id="q"></div><div id="opts"></div><div id="msg"></div></div></div>
+<script>
+const BANK = [{"c": "#c95a12", "t": "Standard Form → Ordinary Number", "q": "\\(4.7\\times 10^{3} = ?\\)", "a": "\\(4700\\)", "w": ["\\(470\\)", "\\(47000\\)", "\\(4.73\\)"]}, {"c": "#c95a12", "t": "Standard Form → Ordinary Number", "q": "\\(3.15\\times 10^{2} = ?\\)", "a": "\\(315\\)", "w": ["\\(31.5\\)", "\\(3150\\)", "\\(31500\\)"]}, {"c": "#c95a12", "t": "Standard Form → Ordinary Number", "q": "\\(6.8\\times 10^{4} = ?\\)", "a": "\\(68000\\)", "w": ["\\(6800\\)", "\\(680000\\)", "\\(6804\\)"]}, {"c": "#c95a12", "t": "Standard Form → Ordinary Number", "q": "\\(2.04\\times 10^{3} = ?\\)", "a": "\\(2040\\)", "w": ["\\(204\\)", "\\(20400\\)", "\\(2004\\)"]}, {"c": "#c95a12", "t": "Standard Form → Ordinary Number", "q": "\\(8.5\\times 10^{5} = ?\\)", "a": "\\(850000\\)", "w": ["\\(85000\\)", "\\(8500000\\)", "\\(805000\\)"]}, {"c": "#c95a12", "t": "Standard Form → Ordinary Number", "q": "\\(1.2\\times 10^{6} = ?\\)", "a": "\\(1200000\\)", "w": ["\\(120000\\)", "\\(12000000\\)", "\\(1000200\\)"]}, {"c": "#c95a12", "t": "Standard Form → Ordinary Number", "q": "\\(7.2\\times 10^{-2} = ?\\)", "a": "\\(0.072\\)", "w": ["\\(0.72\\)", "\\(0.0072\\)", "\\(720\\)"]}, {"c": "#c95a12", "t": "Standard Form → Ordinary Number", "q": "\\(3.5\\times 10^{-3} = ?\\)", "a": "\\(0.0035\\)", "w": ["\\(0.035\\)", "\\(0.00035\\)", "\\(3500\\)"]}, {"c": "#c95a12", "t": "Standard Form → Ordinary Number", "q": "\\(6.1\\times 10^{-1} = ?\\)", "a": "\\(0.61\\)", "w": ["\\(61\\)", "\\(0.061\\)", "\\(6.1\\)"]}, {"c": "#c95a12", "t": "Standard Form → Ordinary Number", "q": "\\(9.4\\times 10^{-4} = ?\\)", "a": "\\(0.00094\\)", "w": ["\\(0.0094\\)", "\\(0.000094\\)", "\\(9400\\)"]}, {"c": "#c95a12", "t": "Standard Form → Ordinary Number", "q": "\\(5.06\\times 10^{-2} = ?\\)", "a": "\\(0.0506\\)", "w": ["\\(0.506\\)", "\\(0.00506\\)", "\\(0.056\\)"]}, {"c": "#3a7d44", "t": "Ordinary Number → Standard Form", "q": "\\(4300 = ?\\)", "a": "\\(4.3\\times 10^{3}\\)", "w": ["\\(4.3\\times 10^{2}\\)", "\\(43\\times 10^{2}\\)", "\\(4.3\\times 10^{4}\\)"]}, {"c": "#3a7d44", "t": "Ordinary Number → Standard Form", "q": "\\(56000 = ?\\)", "a": "\\(5.6\\times 10^{4}\\)", "w": ["\\(5.6\\times 10^{3}\\)", "\\(56\\times 10^{3}\\)", "\\(5.6\\times 10^{5}\\)"]}, {"c": "#3a7d44", "t": "Ordinary Number → Standard Form", "q": "\\(720000 = ?\\)", "a": "\\(7.2\\times 10^{5}\\)", "w": ["\\(7.2\\times 10^{6}\\)", "\\(72\\times 10^{4}\\)", "\\(7.2\\times 10^{4}\\)"]}, {"c": "#3a7d44", "t": "Ordinary Number → Standard Form", "q": "\\(3050 = ?\\)", "a": "\\(3.05\\times 10^{3}\\)", "w": ["\\(3.05\\times 10^{2}\\)", "\\(30.5\\times 10^{2}\\)", "\\(3.5\\times 10^{3}\\)"]}, {"c": "#3a7d44", "t": "Ordinary Number → Standard Form", "q": "\\(1500000 = ?\\)", "a": "\\(1.5\\times 10^{6}\\)", "w": ["\\(1.5\\times 10^{7}\\)", "\\(15\\times 10^{5}\\)", "\\(1.5\\times 10^{5}\\)"]}, {"c": "#3a7d44", "t": "Ordinary Number → Standard Form", "q": "\\(0.092 = ?\\)", "a": "\\(9.2\\times 10^{-2}\\)", "w": ["\\(9.2\\times 10^{2}\\)", "\\(9.2\\times 10^{-1}\\)", "\\(9.2\\times 10^{-3}\\)"]}, {"c": "#3a7d44", "t": "Ordinary Number → Standard Form", "q": "\\(0.0041 = ?\\)", "a": "\\(4.1\\times 10^{-3}\\)", "w": ["\\(4.1\\times 10^{3}\\)", "\\(4.1\\times 10^{-2}\\)", "\\(4.1\\times 10^{-4}\\)"]}, {"c": "#3a7d44", "t": "Ordinary Number → Standard Form", "q": "\\(0.35 = ?\\)", "a": "\\(3.5\\times 10^{-1}\\)", "w": ["\\(3.5\\times 10^{1}\\)", "\\(3.5\\times 10^{-2}\\)", "\\(35\\times 10^{-2}\\)"]}, {"c": "#3a7d44", "t": "Ordinary Number → Standard Form", "q": "\\(0.00063 = ?\\)", "a": "\\(6.3\\times 10^{-4}\\)", "w": ["\\(6.3\\times 10^{4}\\)", "\\(6.3\\times 10^{-3}\\)", "\\(6.3\\times 10^{-5}\\)"]}, {"c": "#3a7d44", "t": "Ordinary Number → Standard Form", "q": "\\(0.0705 = ?\\)", "a": "\\(7.05\\times 10^{-2}\\)", "w": ["\\(7.05\\times 10^{2}\\)", "\\(7.05\\times 10^{-1}\\)", "\\(7.5\\times 10^{-2}\\)"]}, {"c": "#3a7d44", "t": "Ordinary Number → Standard Form", "q": "\\(86000000 = ?\\)", "a": "\\(8.6\\times 10^{7}\\)", "w": ["\\(8.6\\times 10^{8}\\)", "\\(86\\times 10^{6}\\)", "\\(8.6\\times 10^{6}\\)"]}, {"c": "#2f5dba", "t": "Multiplying & Dividing", "q": "\\((2\\times 10^{3})\\times(3\\times 10^{2}) = ?\\)", "a": "\\(6\\times 10^{5}\\)", "w": ["\\(6\\times 10^{6}\\)", "\\(5\\times 10^{5}\\)", "\\(6\\times 10^{1}\\)"]}, {"c": "#2f5dba", "t": "Multiplying & Dividing", "q": "\\((4\\times 10^{2})\\times(2\\times 10^{3}) = ?\\)", "a": "\\(8\\times 10^{5}\\)", "w": ["\\(8\\times 10^{6}\\)", "\\(6\\times 10^{5}\\)", "\\(8\\times 10^{1}\\)"]}, {"c": "#2f5dba", "t": "Multiplying & Dividing", "q": "\\((2\\times 10^{5})\\times(4\\times 10^{3}) = ?\\)", "a": "\\(8\\times 10^{8}\\)", "w": ["\\(8\\times 10^{15}\\)", "\\(8\\times 10^{2}\\)", "\\(6\\times 10^{8}\\)"]}, {"c": "#2f5dba", "t": "Multiplying & Dividing", "q": "\\((3\\times 10^{3})\\times(3\\times 10^{3}) = ?\\)", "a": "\\(9\\times 10^{6}\\)", "w": ["\\(9\\times 10^{9}\\)", "\\(6\\times 10^{6}\\)", "\\(9\\times 10^{5}\\)"]}, {"c": "#2f5dba", "t": "Multiplying & Dividing", "q": "\\((2\\times 10^{4})\\times(3\\times 10^{3}) = ?\\)", "a": "\\(6\\times 10^{7}\\)", "w": ["\\(6\\times 10^{12}\\)", "\\(5\\times 10^{7}\\)", "\\(6\\times 10^{1}\\)"]}, {"c": "#2f5dba", "t": "Multiplying & Dividing", "q": "\\((8\\times 10^{6})\\div(2\\times 10^{2}) = ?\\)", "a": "\\(4\\times 10^{4}\\)", "w": ["\\(4\\times 10^{8}\\)", "\\(6\\times 10^{4}\\)", "\\(16\\times 10^{4}\\)"]}, {"c": "#2f5dba", "t": "Multiplying & Dividing", "q": "\\((6\\times 10^{8})\\div(3\\times 10^{4}) = ?\\)", "a": "\\(2\\times 10^{4}\\)", "w": ["\\(2\\times 10^{12}\\)", "\\(3\\times 10^{4}\\)", "\\(2\\times 10^{2}\\)"]}, {"c": "#2f5dba", "t": "Multiplying & Dividing", "q": "\\((9\\times 10^{5})\\div(3\\times 10^{2}) = ?\\)", "a": "\\(3\\times 10^{3}\\)", "w": ["\\(3\\times 10^{7}\\)", "\\(6\\times 10^{3}\\)", "\\(3\\times 10^{2}\\)"]}, {"c": "#2f5dba", "t": "Multiplying & Dividing", "q": "\\((8\\times 10^{7})\\div(4\\times 10^{5}) = ?\\)", "a": "\\(2\\times 10^{2}\\)", "w": ["\\(2\\times 10^{12}\\)", "\\(4\\times 10^{2}\\)", "\\(2\\times 10^{3}\\)"]}, {"c": "#2f5dba", "t": "Multiplying & Dividing", "q": "\\((6\\times 10^{9})\\div(2\\times 10^{3}) = ?\\)", "a": "\\(3\\times 10^{6}\\)", "w": ["\\(3\\times 10^{12}\\)", "\\(4\\times 10^{6}\\)", "\\(3\\times 10^{3}\\)"]}, {"c": "#12808a", "t": "Adding & Subtracting", "q": "\\(2\\times 10^{3} + 3\\times 10^{3} = ?\\)", "a": "\\(5\\times 10^{3}\\)", "w": ["\\(5\\times 10^{6}\\)", "\\(6\\times 10^{3}\\)", "\\(6\\times 10^{6}\\)"]}, {"c": "#12808a", "t": "Adding & Subtracting", "q": "\\(4\\times 10^{5} + 1\\times 10^{5} = ?\\)", "a": "\\(5\\times 10^{5}\\)", "w": ["\\(5\\times 10^{10}\\)", "\\(4\\times 10^{5}\\)", "\\(3\\times 10^{5}\\)"]}, {"c": "#12808a", "t": "Adding & Subtracting", "q": "\\(6\\times 10^{2} + 2\\times 10^{2} = ?\\)", "a": "\\(8\\times 10^{2}\\)", "w": ["\\(8\\times 10^{4}\\)", "\\(12\\times 10^{2}\\)", "\\(4\\times 10^{2}\\)"]}, {"c": "#12808a", "t": "Adding & Subtracting", "q": "\\(3\\times 10^{4} + 3\\times 10^{4} = ?\\)", "a": "\\(6\\times 10^{4}\\)", "w": ["\\(6\\times 10^{8}\\)", "\\(9\\times 10^{4}\\)", "\\(3\\times 10^{8}\\)"]}, {"c": "#12808a", "t": "Adding & Subtracting", "q": "\\(1\\times 10^{2} + 4\\times 10^{2} = ?\\)", "a": "\\(5\\times 10^{2}\\)", "w": ["\\(5\\times 10^{4}\\)", "\\(4\\times 10^{2}\\)", "\\(3\\times 10^{2}\\)"]}, {"c": "#12808a", "t": "Adding & Subtracting", "q": "\\(2\\times 10^{6} + 5\\times 10^{6} = ?\\)", "a": "\\(7\\times 10^{6}\\)", "w": ["\\(7\\times 10^{12}\\)", "\\(10\\times 10^{6}\\)", "\\(3\\times 10^{6}\\)"]}, {"c": "#12808a", "t": "Adding & Subtracting", "q": "\\(5\\times 10^{6} - 2\\times 10^{6} = ?\\)", "a": "\\(3\\times 10^{6}\\)", "w": ["\\(3\\times 10^{4}\\)", "\\(7\\times 10^{6}\\)", "\\(10\\times 10^{6}\\)"]}, {"c": "#12808a", "t": "Adding & Subtracting", "q": "\\(9\\times 10^{3} - 4\\times 10^{3} = ?\\)", "a": "\\(5\\times 10^{3}\\)", "w": ["\\(5\\times 10^{0}\\)", "\\(13\\times 10^{3}\\)", "\\(5\\times 10^{6}\\)"]}, {"c": "#12808a", "t": "Adding & Subtracting", "q": "\\(8\\times 10^{5} - 3\\times 10^{5} = ?\\)", "a": "\\(5\\times 10^{5}\\)", "w": ["\\(5\\times 10^{0}\\)", "\\(11\\times 10^{5}\\)", "\\(24\\times 10^{5}\\)"]}, {"c": "#12808a", "t": "Adding & Subtracting", "q": "\\(7\\times 10^{4} - 1\\times 10^{4} = ?\\)", "a": "\\(6\\times 10^{4}\\)", "w": ["\\(6\\times 10^{0}\\)", "\\(8\\times 10^{4}\\)", "\\(6\\times 10^{8}\\)"]}];
+const N = 5, NEED = 4;
+const $ = (id) => document.getElementById(id);
+let board, sq, spare, team, over, hist, cur, timerId, locked=false;
+// time limits in seconds (null = no restriction), editable on the page
+const limit=(w)=>$("n"+w).checked?null:+$("r"+w).value;
+["s","t"].forEach(w=>{
+  const upd=()=>{const none=$("n"+w).checked;$("r"+w).disabled=none;$("v"+w).textContent=none?"None":$("r"+w).value+" s"};
+  $("r"+w).oninput=upd;$("n"+w).onchange=upd;upd();
+});
+
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+
+// build the 25 squares
+const cells=[];
+for(let k=0;k<N;k++){
+  $("cols").insertAdjacentHTML("beforeend","<span>"+"ABCDE"[k]+"</span>");
+  $("rows").insertAdjacentHTML("beforeend","<span>"+(k+1)+"</span>");
+}
+for(let i=0;i<N*N;i++){
+  const b=document.createElement("button");
+  b.className="cell";
+  b.innerHTML="<span></span>";
+  b.onclick=()=>pick(i);
+  $("grid").append(b);cells.push(b);
+}
+
+function status(msg){
+  const s=$("status"),r=team===1;
+  $("undobtn").disabled=!hist.length;
+  s.textContent=msg||(r?"Students’ turn":"Teacher’s turn");
+  s.style.background=r?"var(--red)":"var(--yel)";
+  s.style.color=r?"#fff":"#222";
+}
+
+function newGame(){
+  const all=shuffle([...BANK]);
+  sq=all.slice(0,N*N);            // one question per square
+  spare=all.slice(N*N);           // spares, used to replace a question after a wrong answer
+  board=Array(N*N).fill(0);team=1;over=false;hist=[];
+  cells.forEach((b,i)=>{
+    b.lastChild.textContent="";b.className="cell";b.disabled=false;
+  });
+  status();
+}
+
+function pick(i){
+  if(over||board[i])return;
+  cur=i;
+  const q=sq[i],opts=shuffle([q.a,...q.w.slice(0,3)]);
+  $("topic").textContent=q.t;$("topic").style.background=q.c;
+  $("box").style.setProperty("--line",q.c);   // question border matches the topic colour
+  $("q").innerHTML=q.q;$("msg").textContent="";
+  const box=$("opts");box.innerHTML="";
+  opts.forEach((v,k)=>{
+    const b=document.createElement("button");
+    b.innerHTML="ABCD"[k]+".&nbsp; "+v;
+    b.dataset.ok=v===q.a?"1":"";
+    b.onclick=()=>answer(b,v===q.a,box);
+    box.append(b);
+  });
+  $("modal").classList.add("on");
+  startTimer();
+  if(window.MathJax&&MathJax.typesetPromise)MathJax.typesetPromise([$("modal")]);
+}
+
+function startTimer(){
+  clearInterval(timerId);locked=false;
+  const lim=limit(team===1?"s":"t"),tm=$("timer");
+  if(!lim){tm.style.display="none";return}
+  const col=team===1?"var(--red)":"var(--yel)";
+  tm.style.display="flex";
+  $("tnum").style.background=col;$("tnum").style.color=team===1?"#fff":"#222";
+  $("tbar").style.background=col;
+  const t0=performance.now(),total=lim*1000;
+  const tick=()=>{
+    const left=total-(performance.now()-t0);
+    if(left<=0){clearInterval(timerId);$("tnum").textContent="0 s";$("tbar").style.width="0";veto();return}
+    $("tbar").style.width=(left/total*100)+"%";
+    $("tnum").textContent=Math.ceil(left/1000)+" s";
+  };
+  tick();timerId=setInterval(tick,100);
+}
+
+function veto(){
+  if(locked)return;locked=true;
+  const box=$("opts");
+  [...box.children].forEach(b=>{b.disabled=true;if(b.dataset.ok)b.classList.add("good")});
+  $("msg").textContent="Time’s up! Here is the correct answer. Next player’s turn.";
+  settle(false,3000);
+}
+
+function answer(btn,ok,box){
+  if(locked)return;locked=true;clearInterval(timerId);
+  [...box.children].forEach(b=>b.disabled=true);
+  btn.classList.add(ok?"good":"bad");
+  $("msg").textContent=ok?"Correct! The square is yours.":"Not quite. Next player’s turn.";
+  settle(ok,1300);
+}
+
+function settle(ok,delay){
+  setTimeout(()=>{
+    $("modal").classList.remove("on");
+    if(ok){claim(cur)}
+    else{
+      // swap in a fresh question so the other team can't learn which answer was wrong
+      if(spare.length){const old=sq[cur];sq[cur]=spare.shift();spare.push(old)}
+      hist.push({pass:true,t:team});
+      team=3-team;status();
+    }
+  },delay);
+}
+
+function claim(i){
+  board[i]=team;hist.push({i,t:team});
+  cells[i].lastChild.textContent=team===1?"✕":"◯";
+  cells[i].classList.add(team===1?"r":"y");
+  cells[i].disabled=true;
+  const w=findWin();
+  if(w){over=true;w.forEach(c=>cells[c].classList.add("win"));status(team===1?"Students win!":"Teacher wins!");return}
+  if(board.every(Boolean)){over=true;status("It’s a draw!");return}
+  team=3-team;status();
+}
+
+function findWin(){
+  const dirs=[[0,1],[1,0],[1,1],[1,-1]];
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+    const p=board[r*N+c];if(!p)continue;
+    for(const[dr,dc]of dirs){
+      const line=[];
+      for(let k=0;k<NEED;k++){
+        const rr=r+dr*k,cc=c+dc*k;
+        if(rr<0||rr>=N||cc<0||cc>=N||board[rr*N+cc]!==p)break;
+        line.push(rr*N+cc);
+      }
+      if(line.length===NEED)return line;
+    }
+  }
+  return null;
+}
+
+function undo(){
+  const h=hist.pop();if(!h)return;
+  if(over){over=false;cells.forEach(b=>b.classList.remove("win"))}
+  if(!h.pass){board[h.i]=0;cells[h.i].lastChild.textContent="";cells[h.i].className="cell";cells[h.i].disabled=false}
+  team=h.t;status();
+}
+
+$("newbtn").onclick=newGame;$("undobtn").onclick=undo;
+newGame();
+</script>
+</body>
+</html>
