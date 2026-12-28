@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Iteration and Numerical Methods Connect 4</title>
+
+  <style>
+    /* ---------- Colours and light/dark theme ---------- */
+    :root {
+      --bg: #fff;
+      --fg: #222;
+      --card: #fcebdd;
+      --line: #c95a12;
+      --board: #2f5dba;
+      --hole: #fcebdd;
+      --red: #b3231f;
+      --yel: #e8b100;
+      --ok: #3a7d44;
+      box-sizing: border-box;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #16181d; --fg: #f1f1f1; --card: #2a2623; --hole: #d9c3b0;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #16181d; --fg: #f1f1f1; --card: #2a2623; --hole: #d9c3b0;
+    }
+    html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+    * { box-sizing: border-box; }
+
+    /* ---------- Page layout ---------- */
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: Arial, Helvetica, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 6px;
+      height: 100vh;
+      height: 100dvh;          /* the whole game fits the screen: no scrolling */
+      overflow: hidden;
+    }
+    h1 {
+      font-size: clamp(17px, 3.4vw, 24px);
+      margin: 0 0 6px;
+      padding: 4px 18px;
+      border: 2px solid var(--line);
+      border-radius: 10px;
+      text-align: center;
+    }
+    .top {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    #status {
+      padding: 6px 16px;
+      border-radius: 10px;
+      color: #fff;
+      font-weight: bold;
+      font-size: 18px;
+      background: var(--red);
+    }
+    button { font: inherit; cursor: pointer; }
+    #undobtn:disabled { opacity: .4; cursor: not-allowed; }
+    #newbtn, #undobtn {
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 2px solid var(--board);
+      background: var(--bg);
+      color: var(--board);
+      font-weight: bold;
+    }
+
+    /* ---------- Column arrow buttons ---------- */
+    #wrap {
+      /* as wide as the screen allows, but never taller than the space left under the controls */
+      width: min(92vw, 560px, calc((100vh - 215px) * 7 / 6));
+      width: min(92vw, 560px, calc((100dvh - 215px) * 7 / 6));
+    }
+    #arrows {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 0;
+    }
+    #arrows button {
+      padding: 3px 0;
+      border-radius: 8px;
+      border: 2px solid var(--board);
+      background: var(--bg);
+      color: var(--board);
+      font-weight: bold;
+      margin: 0 7% 4px;
+    }
+    #arrows button:disabled { opacity: .35; cursor: not-allowed; }
+
+    /* ---------- Board: back panel, falling discs, blue frame on top ---------- */
+    #board { position: relative; aspect-ratio: 7 / 6; width: 100%; }
+    #back {
+      position: absolute; inset: 0;
+      background: var(--hole);
+      border-radius: 14px;
+    }
+    #discs, #frame {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+    }
+    .disc {
+      position: absolute;
+      border-radius: 50%;
+      animation: fall .6s cubic-bezier(.5, 0, .8, .6);
+    }
+    .disc.r { background: var(--red); }
+    .disc.y { background: var(--yel); }
+    .disc.win { box-shadow: inset 0 0 0 5px #fff; }
+    @keyframes fall { from { transform: translateY(var(--from)); } }
+
+    /* ---------- Question pop-up ---------- */
+    #modal {
+      position: fixed; inset: 0;
+      background: rgba(0, 0, 0, .6);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 8px;
+    }
+    #modal.on { display: flex; }
+    #box {
+      --cat: var(--line);                    /* set to the category colour for each question */
+      --ct: #fff;                            /* text colour that reads on the category colour */
+      --fs: 28px;                            /* question text size; set by fitQuestion() */
+      background: var(--bg);
+      border: 6px solid var(--cat);
+      border-radius: 18px;
+      padding: 12px 16px;
+      width: min(96vw, 980px);
+      height: min(90vh, 760px);
+      height: min(90dvh, 760px);             /* a roomy pop-up that still fits any screen; nothing scrolls */
+      display: flex; flex-direction: column; gap: 10px;
+      overflow: hidden;
+      box-shadow: 0 8px 30px rgba(0,0,0,.3);
+    }
+    #topic {
+      flex: none;
+      color: var(--ct);
+      text-align: center;
+      font-weight: bold;
+      padding: 6px 10px;
+      border-radius: 12px;
+      font-size: clamp(16px, 2.6vh, 28px);
+    }
+    #q {
+      flex: 1 1 0; min-height: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: color-mix(in srgb, var(--cat) 13%, var(--bg));
+      border: 3px solid var(--cat);
+      border-radius: 16px;
+      padding: 10px 18px;
+      text-align: center;
+      font-size: calc(var(--fs) * 1.3);
+      line-height: 1.35;
+    }
+    /* the question lives in one inline block, so words and maths flow together with normal spacing */
+    .qin { overflow-wrap: anywhere; }
+    .qin mjx-container { margin: 0 .22em; }
+    .qin mjx-container[jax="SVG"] svg { vertical-align: -.22em; }
+    #opts {
+      flex: 1.6 1 0; min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-auto-rows: 1fr;
+      gap: 12px;
+    }
+    #opts button {
+      position: relative;
+      display: flex; align-items: center; justify-content: center;
+      padding: 6px calc(var(--fs) * 1.3);
+      border-radius: 16px;
+      border: 4px solid var(--cat);
+      background: var(--bg);
+      color: var(--fg);
+      font-size: calc(var(--fs) * 1.05);
+      font-weight: 600;
+      min-width: 0; overflow: hidden;
+      box-shadow: 0 3px 0 color-mix(in srgb, var(--cat) 55%, transparent);
+      transition: transform .08s, background .12s;
+    }
+    /* A / B / C / D badge: a circle in the category colour, top-left corner */
+    #opts .lt {
+      position: absolute; top: 9px; left: 9px;
+      width: calc(var(--fs) * 1.25); height: calc(var(--fs) * 1.25);
+      border-radius: 50%;
+      background: var(--cat); color: var(--ct);
+      font-size: calc(var(--fs) * .7); font-weight: 700; line-height: 1;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #opts .ov { overflow-wrap: anywhere; display: flex; align-items: center; justify-content: center; }
+    #opts .ov mjx-container { margin: 0 .1em; display: flex !important; align-items: center; }
+    #opts .ov span mjx-container { display: inline-flex !important; }
+    #opts .ov mjx-container svg { vertical-align: middle; }
+    @media (max-width: 639px) {                       /* phones: smaller badge, more room for the answer */
+      #opts button { padding: 6px calc(var(--fs) * 1.05); }
+      #opts .lt { top: 5px; left: 5px; width: calc(var(--fs) * .95); height: calc(var(--fs) * .95); }
+    }
+    #opts button:not(:disabled):hover { background: color-mix(in srgb, var(--cat) 16%, var(--bg)); transform: translateY(-1px); }
+    #opts button.good { background: var(--ok);  color: #fff; border-color: var(--ok); }
+    #opts button.bad  { background: var(--red); color: #fff; border-color: var(--red); }
+    #opts button.good .lt, #opts button.bad .lt { background: #fff; color: #222; }
+    #foot { flex: none; display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; min-height: 2.6em; }
+    #go {
+      display: none;
+      padding: 8px 22px; border-radius: 10px; border: 2px solid var(--ok);
+      background: var(--ok); color: #fff; font-weight: bold; font-size: clamp(16px, 2.6vh, 26px);
+    }
+    #go.on { display: inline-block; }
+    /* Skip: swap the question for another one (no tally, same team, same square/column) */
+    #skip {
+      display: none;
+      padding: 8px 18px; border-radius: 10px; border: 2px solid var(--cat);
+      background: var(--bg); color: var(--fg); font-weight: bold; font-size: clamp(14px, 2.2vh, 22px);
+    }
+    #skip.on { display: inline-block; }
+    #skip:hover { background: color-mix(in srgb, var(--cat) 16%, var(--bg)); }
+    /* one answer per row: used when it lets long answers (e.g. whole identities) be bigger */
+    #opts.one { grid-template-columns: 1fr; }
+    #msg {
+      flex: none;
+      text-align: center;
+      font-weight: bold;
+      font-size: clamp(16px, 2.6vh, 28px);
+      min-height: 1.3em;
+    }
+
+    /* ---------- Timer: setting on the main page, countdown bar in the pop-up ---------- */
+    /* One row per team above the board: red for the first team, yellow for the second.
+       Slider 0 = no timer, 1 to 60 = seconds per question. */
+    #timers {
+      width: min(92vw, 560px);
+      display: flex; flex-direction: column; gap: 4px;
+      margin-bottom: 6px;
+    }
+    .trow {
+      --tc: var(--red); --tt: #fff;                 /* team colour and the text colour on it */
+      display: flex; align-items: center; gap: 8px;
+      border: 3px solid var(--tc); border-radius: 10px;
+      background: color-mix(in srgb, var(--tc) 12%, var(--bg));
+      padding: 2px 10px;
+      opacity: .7; transition: opacity .2s, box-shadow .2s;
+    }
+    .trow.y { --tc: var(--yel); --tt: #222; }
+    .trow.active { opacity: 1; box-shadow: 0 0 0 2px var(--tc); }
+    .trow .who {
+      background: var(--tc); color: var(--tt); flex: none;
+      font-weight: bold; font-size: 15px; padding: 2px 10px; border-radius: 999px;
+      min-width: 92px; text-align: center; white-space: nowrap;
+    }
+    .trow .tally {
+      flex: none; font-weight: bold; font-size: 15px; min-width: 52px; text-align: center;
+      padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+      background: var(--bg); color: var(--fg); border: 2px solid var(--tc);
+    }
+    .trow .tsec { flex: 1; min-width: 50px; accent-color: var(--tc); }
+    .trow .tval { flex: none; min-width: 42px; text-align: right; font-weight: bold; font-size: 14px; }
+    .trow.off .tsec, .trow.off .tval { opacity: .4; }
+    #clock { flex: none; display: none; align-items: center; gap: 12px; }
+    #clock.on { display: flex; }
+    #track {
+      flex: 1; height: 16px; border-radius: 8px; overflow: hidden;
+      background: color-mix(in srgb, var(--cat) 12%, var(--bg)); border: 2px solid var(--cat);
+    }
+    #bar { height: 100%; width: 100%; background: var(--ok); transition: width .1s linear; }
+    #left { min-width: 44px; text-align: right; font-weight: bold; font-size: 24px; }
+
+    /* Maths (MathJax) inherits the surrounding text colour */
+    mjx-container { color: inherit; }
+    mjx-container svg { vertical-align: middle; }
+  </style>
+
+  <!-- MathJax draws the LaTeX maths as SVG -->
+  <script>window.MathJax = { svg: { fontCache: "none" } };</script>
+  <script async src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+</head>
+
+<body>
+  <h1>Iteration and Numerical Methods Connect 4</h1>
+
+  <div class="top">
+    <div id="status"></div>
+    <button id="undobtn">↶ Undo</button>
+    <button id="newbtn">New Game</button>
+  </div>
+
+  <!-- One timer row per team, built by the script below -->
+  <div id="timers"></div>
+
+  <div id="wrap">
+    <div id="arrows"></div>
+    <div id="board">
+      <div id="back"></div>
+      <div id="discs"></div>
+      <svg id="frame" viewBox="0 0 7 6" preserveAspectRatio="none"></svg>
+    </div>
+  </div>
+
+  <div id="modal">
+    <div id="box">
+      <div id="topic"></div>
+      <div id="clock"><div id="track"><div id="bar"></div></div><div id="left"></div></div>
+      <div id="q"></div>
+      <div id="opts"></div>
+      <div id="foot"><button id="skip" title="Swap this question for a different one">Skip ⏭</button><div id="msg"></div><button id="go">Continue ▶</button></div>
+    </div>
+  </div>
+
+<script>
+/* =====================================================================
+   QUESTION BANK  (42 questions)
+   Each entry: c = colour, t = topic, q = question (HTML/LaTeX),
+   a = correct answer, w = list of 3 wrong answers.
+   Maths is LaTeX written as \\( ... \\) and drawn by MathJax.
+   ===================================================================== */
+const BANK = [{"c": "#c95a12", "t": "Using an iterative formula", "q": "\\(x_{n+1}=\\dfrac{x_n+5}{2}\\) and \\(x_1=2\\)<br>Find \\(x_3\\)", "a": "\\(4.25\\)", "w": ["\\(3.5\\)", "\\(4.625\\)", "\\(7\\)"]}, {"c": "#c95a12", "t": "Using an iterative formula", "q": "\\(x_{n+1}=\\dfrac{x_n+4}{2}\\) and \\(x_1=5\\)<br>Find \\(x_3\\)", "a": "\\(4.25\\)", "w": ["\\(4.5\\)", "\\(4.125\\)", "\\(9\\)"]}, {"c": "#c95a12", "t": "Using an iterative formula", "q": "\\(x_{n+1}=3x_n-5\\) and \\(x_1=4\\)<br>Find \\(x_3\\)", "a": "\\(16\\)", "w": ["\\(7\\)", "\\(43\\)", "\\(31\\)"]}, {"c": "#c95a12", "t": "Using an iterative formula", "q": "\\(x_{n+1}=3x_n-8\\) and \\(x_1=4\\)<br>Find \\(x_3\\)", "a": "\\(4\\)", "w": ["\\(28\\)", "\\(5\\)", "\\(3\\)"]}, {"c": "#c95a12", "t": "Using an iterative formula", "q": "\\(x_{n+1}=\\dfrac{x_n+3}{2}\\) and \\(x_1=5\\)<br>Find \\(x_3\\)", "a": "\\(3.5\\)", "w": ["\\(4\\)", "\\(3.25\\)", "\\(8\\)"]}, {"c": "#c95a12", "t": "Using an iterative formula", "q": "\\(x_{n+1}=4x_n-9\\) and \\(x_1=2\\)<br>Find \\(x_3\\)", "a": "\\(-13\\)", "w": ["\\(-1\\)", "\\(-61\\)", "\\(15\\)"]}, {"c": "#c95a12", "t": "Using an iterative formula", "q": "\\(x_{n+1}=5x_n-3\\) and \\(x_1=3\\)<br>Find \\(x_3\\)", "a": "\\(57\\)", "w": ["\\(12\\)", "\\(282\\)", "\\(42\\)"]}, {"c": "#3a7d44", "t": "Iterating with a calculator", "q": "\\(x_{n+1}=\\sqrt{x_n+4}\\) and \\(x_0=2\\)<br>Find \\(x_1\\) to 2 d.p.", "a": "\\(2.45\\)", "w": ["\\(2.54\\)", "\\(6.00\\)", "\\(4.00\\)"]}, {"c": "#3a7d44", "t": "Iterating with a calculator", "q": "\\(x_{n+1}=\\sqrt{x_n+18}\\) and \\(x_0=3\\)<br>Find \\(x_1\\) to 2 d.p.", "a": "\\(4.58\\)", "w": ["\\(4.75\\)", "\\(21.00\\)", "\\(7.24\\)"]}, {"c": "#3a7d44", "t": "Iterating with a calculator", "q": "\\(x_{n+1}=\\sqrt{x_n+5}\\) and \\(x_0=2\\)<br>Find \\(x_1\\) to 2 d.p.", "a": "\\(2.65\\)", "w": ["\\(2.77\\)", "\\(7.00\\)", "\\(4.24\\)"]}, {"c": "#3a7d44", "t": "Iterating with a calculator", "q": "\\(x_{n+1}=\\sqrt{x_n+7}\\) and \\(x_0=3\\)<br>Find \\(x_1\\) to 2 d.p.", "a": "\\(3.16\\)", "w": ["\\(3.19\\)", "\\(10.00\\)", "\\(5.65\\)"]}, {"c": "#3a7d44", "t": "Iterating with a calculator", "q": "\\(x_{n+1}=\\sqrt{x_n+2}\\) and \\(x_0=2\\)<br>Find \\(x_1\\) to 2 d.p.", "a": "\\(2.00\\)", "w": ["\\(4.00\\)", "\\(3.41\\)", "\\(3.00\\)"]}, {"c": "#3a7d44", "t": "Iterating with a calculator", "q": "\\(x_{n+1}=\\sqrt{x_n+3}\\) and \\(x_0=4\\)<br>Find \\(x_1\\) to 2 d.p.", "a": "\\(2.65\\)", "w": ["\\(2.38\\)", "\\(7.00\\)", "\\(5.73\\)"]}, {"c": "#3a7d44", "t": "Iterating with a calculator", "q": "\\(x_{n+1}=\\sqrt{x_n+20}\\) and \\(x_0=1\\)<br>Find \\(x_1\\) to 2 d.p.", "a": "\\(4.58\\)", "w": ["\\(4.96\\)", "\\(21.00\\)", "\\(5.47\\)"]}, {"c": "#2f5dba", "t": "Change of sign", "q": "Between which two values does \\(x^3+2x+10=0\\) have a solution?", "a": "<span>\\(x=-2\\) and \\(x=-1\\)</span>", "w": ["<span>\\(x=-1\\) and \\(x=0\\)</span>", "<span>\\(x=-3\\) and \\(x=-2\\)</span>", "<span>\\(x=0\\) and \\(x=1\\)</span>"]}, {"c": "#2f5dba", "t": "Change of sign", "q": "Between which two values does \\(x^3+x-11=0\\) have a solution?", "a": "<span>\\(x=2\\) and \\(x=3\\)</span>", "w": ["<span>\\(x=3\\) and \\(x=4\\)</span>", "<span>\\(x=1\\) and \\(x=2\\)</span>", "<span>\\(x=4\\) and \\(x=5\\)</span>"]}, {"c": "#2f5dba", "t": "Change of sign", "q": "Between which two values does \\(x^3+2x+14=0\\) have a solution?", "a": "<span>\\(x=-3\\) and \\(x=-2\\)</span>", "w": ["<span>\\(x=-2\\) and \\(x=-1\\)</span>", "<span>\\(x=-4\\) and \\(x=-3\\)</span>", "<span>\\(x=-1\\) and \\(x=0\\)</span>"]}, {"c": "#2f5dba", "t": "Change of sign", "q": "Between which two values does \\(x^3-2x-9=0\\) have a solution?", "a": "<span>\\(x=2\\) and \\(x=3\\)</span>", "w": ["<span>\\(x=3\\) and \\(x=4\\)</span>", "<span>\\(x=1\\) and \\(x=2\\)</span>", "<span>\\(x=4\\) and \\(x=5\\)</span>"]}, {"c": "#2f5dba", "t": "Change of sign", "q": "Between which two values does \\(x^3+2x+17=0\\) have a solution?", "a": "<span>\\(x=-3\\) and \\(x=-2\\)</span>", "w": ["<span>\\(x=-2\\) and \\(x=-1\\)</span>", "<span>\\(x=-4\\) and \\(x=-3\\)</span>", "<span>\\(x=-1\\) and \\(x=0\\)</span>"]}, {"c": "#2f5dba", "t": "Change of sign", "q": "Between which two values does \\(x^3+x+17=0\\) have a solution?", "a": "<span>\\(x=-3\\) and \\(x=-2\\)</span>", "w": ["<span>\\(x=-2\\) and \\(x=-1\\)</span>", "<span>\\(x=-4\\) and \\(x=-3\\)</span>", "<span>\\(x=-1\\) and \\(x=0\\)</span>"]}, {"c": "#2f5dba", "t": "Change of sign", "q": "Between which two values does \\(x^3-5x+19=0\\) have a solution?", "a": "<span>\\(x=-4\\) and \\(x=-3\\)</span>", "w": ["<span>\\(x=-3\\) and \\(x=-2\\)</span>", "<span>\\(x=-5\\) and \\(x=-4\\)</span>", "<span>\\(x=-2\\) and \\(x=-1\\)</span>"]}, {"c": "#12808a", "t": "Evaluating to test for a root", "q": "\\(f(x)=x^3-5x+12\\)<br>Work out \\(f(4)\\)", "a": "\\(56\\)", "w": ["\\(4\\)", "\\(32\\)", "\\(71\\)"]}, {"c": "#12808a", "t": "Evaluating to test for a root", "q": "\\(f(x)=x^3-4x+9\\)<br>Work out \\(f(1)\\)", "a": "\\(6\\)", "w": ["\\(8\\)", "\\(-12\\)", "\\(-6\\)"]}, {"c": "#12808a", "t": "Evaluating to test for a root", "q": "\\(f(x)=x^3+5x-9\\)<br>Work out \\(f(4)\\)", "a": "\\(75\\)", "w": ["\\(23\\)", "\\(93\\)", "\\(60\\)"]}, {"c": "#12808a", "t": "Evaluating to test for a root", "q": "\\(f(x)=x^3+x+8\\)<br>Work out \\(f(2)\\)", "a": "\\(18\\)", "w": ["\\(16\\)", "\\(2\\)", "\\(17\\)"]}, {"c": "#12808a", "t": "Evaluating to test for a root", "q": "\\(f(x)=x^3-5x+1\\)<br>Work out \\(f(4)\\)", "a": "\\(45\\)", "w": ["\\(-7\\)", "\\(43\\)", "\\(60\\)"]}, {"c": "#12808a", "t": "Evaluating to test for a root", "q": "\\(f(x)=x^3+2x+3\\)<br>Work out \\(f(3)\\)", "a": "\\(36\\)", "w": ["\\(18\\)", "\\(30\\)", "\\(32\\)"]}, {"c": "#12808a", "t": "Evaluating to test for a root", "q": "\\(f(x)=x^3+4x-1\\)<br>Work out \\(f(1)\\)", "a": "\\(4\\)", "w": ["\\(6\\)", "\\(-4\\)", "\\(5\\)"]}, {"c": "#8e3fa6", "t": "Rearranging into iterative form", "q": "Which is a rearrangement of \\(x^3+9x-3=0\\)?", "a": "\\(x=\\sqrt[3]{3-9x}\\)", "w": ["\\(x=\\sqrt[3]{9x-3}\\)", "\\(x=\\sqrt[3]{3+9x}\\)", "\\(x=\\sqrt{3-9x}\\)"]}, {"c": "#8e3fa6", "t": "Rearranging into iterative form", "q": "Which is a rearrangement of \\(x^2-9x-1=0\\)?", "a": "\\(x=\\sqrt{9x+1}\\)", "w": ["\\(x=\\sqrt{9x-1}\\)", "\\(x=\\sqrt{1-9x}\\)", "\\(x=\\dfrac{x^2+1}{9}\\)"]}, {"c": "#8e3fa6", "t": "Rearranging into iterative form", "q": "Which is a rearrangement of \\(x^2-8x-9=0\\)?", "a": "\\(x=\\sqrt{8x+9}\\)", "w": ["\\(x=\\sqrt{8x-9}\\)", "\\(x=\\sqrt{9-8x}\\)", "\\(x=\\dfrac{x^2+9}{8}\\)"]}, {"c": "#8e3fa6", "t": "Rearranging into iterative form", "q": "Which is a rearrangement of \\(x^2-7x+9=0\\)?", "a": "\\(x=\\dfrac{x^2+9}{7}\\)", "w": ["\\(x=\\dfrac{x^2-9}{7}\\)", "\\(x=\\sqrt{7x+9}\\)", "\\(x=7-\\dfrac{x}{9}\\)"]}, {"c": "#8e3fa6", "t": "Rearranging into iterative form", "q": "Which is a rearrangement of \\(x^2-9x+5=0\\)?", "a": "\\(x=\\dfrac{x^2+5}{9}\\)", "w": ["\\(x=\\dfrac{x^2-5}{9}\\)", "\\(x=\\sqrt{9x+5}\\)", "\\(x=9-\\dfrac{x}{5}\\)"]}, {"c": "#8e3fa6", "t": "Rearranging into iterative form", "q": "Which is a rearrangement of \\(x^3+9x-8=0\\)?", "a": "\\(x=\\sqrt[3]{8-9x}\\)", "w": ["\\(x=\\sqrt[3]{9x-8}\\)", "\\(x=\\sqrt[3]{8+9x}\\)", "\\(x=\\sqrt{8-9x}\\)"]}, {"c": "#8e3fa6", "t": "Rearranging into iterative form", "q": "Which is a rearrangement of \\(x^2-7x+8=0\\)?", "a": "\\(x=\\dfrac{x^2+8}{7}\\)", "w": ["\\(x=\\dfrac{x^2-8}{7}\\)", "\\(x=\\sqrt{7x+8}\\)", "\\(x=7-\\dfrac{x}{8}\\)"]}, {"c": "#b8326a", "t": "Showing a root to a given accuracy", "q": "\\(x^3+3x-17=0\\) has the solution \\(x=2.2\\) to 1 decimal place. Which two values should you substitute to show this?", "a": "<span>\\(x=2.15\\) and \\(x=2.25\\)</span>", "w": ["<span>\\(x=2.1\\) and \\(x=2.3\\)</span>", "<span>\\(x=2.2\\) and \\(x=2.3\\)</span>", "<span>\\(x=2.1\\) and \\(x=2.2\\)</span>"]}, {"c": "#b8326a", "t": "Showing a root to a given accuracy", "q": "\\(x^3+4x-58=0\\) has the solution \\(x=3.5\\) to 1 decimal place. Which two values should you substitute to show this?", "a": "<span>\\(x=3.45\\) and \\(x=3.55\\)</span>", "w": ["<span>\\(x=3.4\\) and \\(x=3.6\\)</span>", "<span>\\(x=3.5\\) and \\(x=3.6\\)</span>", "<span>\\(x=3.4\\) and \\(x=3.5\\)</span>"]}, {"c": "#b8326a", "t": "Showing a root to a given accuracy", "q": "\\(x^3+5x-8=0\\) has the solution \\(x=1.2\\) to 1 decimal place. Which two values should you substitute to show this?", "a": "<span>\\(x=1.15\\) and \\(x=1.25\\)</span>", "w": ["<span>\\(x=1.1\\) and \\(x=1.3\\)</span>", "<span>\\(x=1.2\\) and \\(x=1.3\\)</span>", "<span>\\(x=1.1\\) and \\(x=1.2\\)</span>"]}, {"c": "#b8326a", "t": "Showing a root to a given accuracy", "q": "\\(x^3+5x-21=0\\) has the solution \\(x=2.2\\) to 1 decimal place. Which two values should you substitute to show this?", "a": "<span>\\(x=2.15\\) and \\(x=2.25\\)</span>", "w": ["<span>\\(x=2.1\\) and \\(x=2.3\\)</span>", "<span>\\(x=2.2\\) and \\(x=2.3\\)</span>", "<span>\\(x=2.1\\) and \\(x=2.2\\)</span>"]}, {"c": "#b8326a", "t": "Showing a root to a given accuracy", "q": "\\(x^3+3x-42=0\\) has the solution \\(x=3.2\\) to 1 decimal place. Which two values should you substitute to show this?", "a": "<span>\\(x=3.15\\) and \\(x=3.25\\)</span>", "w": ["<span>\\(x=3.1\\) and \\(x=3.3\\)</span>", "<span>\\(x=3.2\\) and \\(x=3.3\\)</span>", "<span>\\(x=3.1\\) and \\(x=3.2\\)</span>"]}, {"c": "#b8326a", "t": "Showing a root to a given accuracy", "q": "\\(x^3+5x-56=0\\) has the solution \\(x=3.4\\) to 1 decimal place. Which two values should you substitute to show this?", "a": "<span>\\(x=3.35\\) and \\(x=3.45\\)</span>", "w": ["<span>\\(x=3.3\\) and \\(x=3.5\\)</span>", "<span>\\(x=3.4\\) and \\(x=3.5\\)</span>", "<span>\\(x=3.3\\) and \\(x=3.4\\)</span>"]}, {"c": "#b8326a", "t": "Showing a root to a given accuracy", "q": "\\(x^3+4x-10=0\\) has the solution \\(x=1.56\\) to 2 decimal places. Which two values should you substitute to show this?", "a": "<span>\\(x=1.555\\) and \\(x=1.565\\)</span>", "w": ["<span>\\(x=1.55\\) and \\(x=1.57\\)</span>", "<span>\\(x=1.56\\) and \\(x=1.57\\)</span>", "<span>\\(x=1.55\\) and \\(x=1.56\\)</span>"]}];
+
+// Team names, first team plays red and goes first.
+const TEAMS = ["Students", "Teacher"];
+// "Students’ Turn" / "Teacher’s Turn": possessive of a team name
+const poss = (name) => name + (/s$/i.test(name) ? "’" : "’s");
+
+/* =====================================================================
+   GAME STATE
+   board[row][col]: 0 = empty, 1 = Red, 2 = Yellow   (row 0 is the top)
+   ===================================================================== */
+let board;          // the 6 x 7 grid
+let team;           // whose turn: 1 = Red, 2 = Yellow
+let over;           // true once someone has won or the board is full
+let pool;           // questions not yet asked this round
+let col;            // column the current team clicked
+let hist = [];      // move history, used by Undo
+let timerId = null; // countdown interval for the current question
+let answered = false; // true once the current question has been answered or timed out
+let score = [{ ok: 0, n: 0 }, { ok: 0, n: 0 }];   // per team: questions answered correctly / asked so far
+
+const $ = (id) => document.getElementById(id);
+const arrows = $("arrows");
+
+/* =====================================================================
+   ONE-TIME SETUP
+   ===================================================================== */
+// The 7 column arrow buttons
+for (let c = 0; c < 7; c++) {
+  const button = document.createElement("button");
+  button.textContent = "▼ " + (c + 1);
+  button.onclick = () => pickColumn(c);
+  arrows.append(button);
+}
+
+// The blue frame: a blue rectangle with 42 round holes cut out using an SVG mask
+{
+  let holes = "";
+  for (let r = 0; r < 6; r++) {
+    for (let c = 0; c < 7; c++) {
+      holes += `<circle cx="${c + .5}" cy="${r + .5}" r=".43" fill="#000"/>`;
+    }
+  }
+  $("frame").innerHTML =
+    `<defs><mask id="m"><rect width="7" height="6" fill="#fff"/>${holes}</mask></defs>` +
+    `<rect width="7" height="6" rx=".18" fill="#2f5dba" mask="url(#m)"/>`;
+}
+
+/* =====================================================================
+   HELPERS
+   ===================================================================== */
+// Randomly reorders an array (Fisher-Yates shuffle)
+// Category rotation: each new game puts the categories in a random order and then takes them
+// in turn, so once a category has come up it can't come up again until every other category
+// has had a turn. PER_CAT questions in a row share a category: the Students' question and then the Teacher's come from the same category.
+// Skip swaps in a question from a DIFFERENT category without moving the rotation on, so the
+// next turn carries on with the original order. The skipped question goes to the back of the
+// queue, so it can't come up again until every other question in its category has been used.
+// Within a category, questions come from the shuffled pool and don't repeat until all of that
+// category's questions have been used.
+const PER_CAT = 2;
+let catOrder = [];    // this game's category order (set on the first question)
+let catNext = 0;      // turns/rounds drawn from the rotation so far (skips don't count)
+let slotCat = null;   // the category the rotation gave this turn/round
+let curCat = null;    // the category of the question(s) on screen
+let curItem = null;   // the question (or pair) on screen
+function fromCat(cat) {
+  if (!pool.some((x) => x.t === cat)) pool.push(...shuffle(BANK.filter((x) => x.t === cat)));
+  curCat = cat;
+  curItem = pool.splice(pool.findIndex((x) => x.t === cat), 1)[0];   // first one of that category in the pool
+  return curItem;
+}
+function nextFromPool() {
+  if (!catOrder.length) catOrder = shuffle([...new Set(BANK.map((x) => x.t))]);
+  slotCat = catOrder[Math.floor(catNext++ / PER_CAT) % catOrder.length];
+  return fromCat(slotCat);
+}
+function skipFromPool() {
+  if (curItem) pool.push(curItem);   // skipped: back of the queue, after every other question in its category
+  let others = catOrder.filter((c) => c !== slotCat && c !== curCat);
+  if (!others.length) others = catOrder.filter((c) => c !== curCat);
+  return fromCat(others.length ? others[Math.floor(Math.random() * others.length)] : curCat);
+}
+
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+// Updates the status box and the Undo button
+function status(message) {
+  const box = $("status");
+  const isRed = team === 1;
+  $("undobtn").disabled = !hist.length;
+  box.textContent = message || poss(TEAMS[team - 1]) + " Turn";
+  if (typeof timerRows !== "undefined") {            // highlight the timer card of the team to play
+    timerRows.forEach((r, i) => {
+      r.card.classList.toggle("active", !over && i === team - 1);
+      r.tally.textContent = score[i].ok + "/" + score[i].n;     // correct / asked so far
+    });
+  }
+  box.style.background = isRed ? "var(--red)" : "var(--yel)";
+  box.style.color = isRed ? "#fff" : "#222";
+}
+
+// Refreshes the winning-disc highlight and enables/disables the column arrows
+function render(winningCells = []) {
+  [...$("discs").children].forEach((disc) => {
+    const isWinner = winningCells.some(
+      (cell) => cell[0] == disc.dataset.r && cell[1] == disc.dataset.c
+    );
+    disc.classList.toggle("win", isWinner);
+  });
+  [...arrows.children].forEach((button, c) => {
+    button.disabled = over || board[0][c] !== 0;   // game over, or column full
+  });
+}
+
+/* =====================================================================
+   STARTING A GAME
+   ===================================================================== */
+function newGame() {
+  board = Array.from({ length: 6 }, () => Array(7).fill(0));
+  team = 1;
+  over = false;
+  hist = [];
+  score = [{ ok: 0, n: 0 }, { ok: 0, n: 0 }];
+  stopTimer();
+  pool = shuffle([...BANK]);
+  catOrder = [];
+  catNext = 0;
+  $("discs").innerHTML = "";
+  render();
+  status();
+}
+
+/* =====================================================================
+   TAKING A TURN
+   1. A column arrow is clicked  -> pickColumn  -> a question is shown
+   2. An answer is clicked       -> answer      -> correct: drop a disc
+                                                   wrong:   pass the turn
+   ===================================================================== */
+function pickColumn(c) {
+  if (over) return;
+  const question = nextFromPool();   // next category in the rotation
+  col = c;
+  showQuestion(question);
+}
+
+function showQuestion(q) {
+  const correct = q.a;
+  const options = shuffle([q.a, ...q.w.slice(0, 3)]);
+  // The timer for the team whose turn it is, read from the main page each time,
+  // so it can be changed before every question
+  const setting = timerRows[team - 1];
+  const seconds = +setting.sec.value;      // 0 means no timer
+
+  answered = false;
+  $("topic").innerHTML = q.t;
+  $("topic").style.background = q.c;
+  $("box").style.setProperty("--cat", q.c);     // question box, options and bar take the category colour
+  $("box").style.setProperty("--ct", textOn(q.c));
+  $("q").innerHTML = '<div class="qin">' + q.q + "</div>";
+  $("msg").textContent = "";
+  $("go").classList.remove("on");
+  $("skip").classList.add("on");
+
+  const optionBox = $("opts");
+  optionBox.innerHTML = "";
+  options.forEach((value, i) => {
+    const button = document.createElement("button");
+    button.innerHTML = '<span class="lt">' + "ABCD"[i] + '</span><span class="ov">' + value + "</span>";
+    button.dataset.correct = value === correct ? "1" : "";
+    button.onclick = () => answerQuestion(button, value === correct, optionBox);
+    optionBox.append(button);
+  });
+
+  $("modal").classList.add("on");
+  // Start the clock only after the maths has been drawn, so reading time is fair
+  const ready = () => { fitQuestion(); startTimer(seconds, optionBox); };
+  if (window.MathJax && MathJax.typesetPromise) {
+    MathJax.typesetPromise([$("modal")]).then(ready, ready);
+  } else {
+    ready();
+  }
+}
+
+// Black or white text, whichever reads better on a category colour (#rrggbb)
+function textOn(hex) {
+  const n = parseInt(String(hex).replace("#", "").padEnd(6, "0").slice(0, 6), 16);
+  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.62 ? "#222" : "#fff";
+}
+
+// Sizes the text as large as will fit (no scrolling): start big, shrink until nothing overflows.
+// Tries the 2x2 answer grid and one answer per row, and keeps whichever gives bigger text
+// (one per row wins for long answers such as "Which factorisation is WRONG?" identities).
+function sizeText() {
+  const box = $("box");
+  const wide = innerWidth >= 640;
+  let fs = Math.min(wide ? Math.min(innerWidth * 0.032, innerHeight * 0.06)
+                         : Math.min(innerWidth * 0.07, innerHeight * 0.04), 56);
+  const q = $("q");
+  const overflows = () =>
+    q.scrollWidth > q.clientWidth + 1 || q.scrollHeight > q.clientHeight + 1 ||
+    box.scrollHeight > box.clientHeight + 1 ||
+    [...document.querySelectorAll("#opts button")].some((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1);
+  do {
+    box.style.setProperty("--fs", fs + "px");
+    fs -= 2;
+  } while (fs > 11 && overflows());
+  return fs + 2;
+}
+function fitQuestion() {
+  const opts = $("opts");
+  opts.classList.remove("one");
+  const grid = sizeText();
+  opts.classList.add("one");
+  const rows = sizeText();
+  if (rows < grid + 4) { opts.classList.remove("one"); sizeText(); }
+}
+
+// Skip: put a different question up for the same team (nothing is placed, no tally)
+function skipQuestion() {
+  if (answered) return;
+  stopTimer();
+  showQuestion(skipFromPool());   // a different category; the rotation doesn't move on
+}
+addEventListener("resize", () => { if ($("modal").classList.contains("on")) fitQuestion(); });
+
+/* ---------- Countdown ---------- */
+function stopTimer() {
+  clearInterval(timerId);
+  timerId = null;
+}
+
+function startTimer(seconds, optionBox) {
+  stopTimer();
+  const clock = $("clock");
+  if (!seconds) { clock.classList.remove("on"); return; }   // "No restriction"
+  clock.classList.add("on");
+  $("bar").style.background = team === 1 ? "var(--red)" : "var(--yel)";   // the team's own colour
+  const end = Date.now() + seconds * 1000;
+  const tick = () => {
+    const left = Math.max(0, end - Date.now());
+    const fraction = left / (seconds * 1000);
+    $("bar").style.width = fraction * 100 + "%";
+    $("left").textContent = Math.ceil(left / 1000);
+    if (left <= 0) timeUp(optionBox);
+  };
+  tick();
+  timerId = setInterval(tick, 100);
+}
+
+// Out of time counts as a wrong answer: show the right one and pass the turn
+function timeUp(optionBox) {
+  if (answered) return;
+  const right = [...optionBox.children].find((b) => b.dataset.correct);
+  if (right) right.classList.add("good");
+  finishQuestion(false, "Time’s up! Turn passes to " + TEAMS[2 - team] + ".", optionBox);
+}
+
+function answerQuestion(button, isCorrect, optionBox) {
+  if (answered) return;
+  button.classList.add(isCorrect ? "good" : "bad");
+  if (!isCorrect) {                                     // also show the right answer, to explain it
+    const right = [...optionBox.children].find((b) => b.dataset.correct);
+    if (right) right.classList.add("good");
+  }
+  finishQuestion(
+    isCorrect,
+    isCorrect ? "Correct! The disc drops." : "Not quite. Turn passes to " + TEAMS[2 - team] + ".",
+    optionBox
+  );
+}
+
+function finishQuestion(isCorrect, message, optionBox) {
+  answered = true;
+  stopTimer();
+  $("skip").classList.remove("on");
+  [...optionBox.children].forEach((b) => (b.disabled = true));
+  $("msg").textContent = message;
+
+  // The pop-up stays open until the teacher presses Continue, so the answer can be explained
+  const go = $("go");
+  go.classList.add("on");
+  go.onclick = () => {
+    go.classList.remove("on");
+    $("modal").classList.remove("on");
+    score[team - 1].n++;                          // tally: one more asked
+    if (isCorrect) score[team - 1].ok++;          // ...and one more correct
+    if (isCorrect) {
+      dropDisc();
+    } else {
+      hist.push({ t: team, ok: false });     // remember the pass so Undo can reverse it
+      team = 3 - team;            // 1 <-> 2
+      status();
+    }
+  };
+}
+
+/* =====================================================================
+   DROPPING A DISC AND CHECKING FOR A WIN
+   ===================================================================== */
+function dropDisc() {
+  // Find the lowest empty row in the chosen column
+  let row = 5;
+  while (row >= 0 && board[row][col]) row--;
+  if (row < 0) return;                       // column is full
+
+  board[row][col] = team;
+  hist.push({ t: team, r: row, c: col, ok: true });
+  addDisc(row, col, team);
+
+  const winning = findWin(row, col);
+  if (winning) {
+    over = true;
+    render(winning);
+    status("🏆 Winner: " + TEAMS[team - 1]);
+    return;
+  }
+
+  const boardFull = board[0].every((cell) => cell !== 0);
+  if (boardFull) {
+    over = true;
+    render();
+    status("It’s a draw!");
+  } else {
+    team = 3 - team;
+    render();
+    status();
+  }
+}
+
+// Creates the coloured disc, positioned over its hole, and animates it falling in
+function addDisc(row, column, who) {
+  const disc = document.createElement("div");
+  disc.className = "disc " + (who === 1 ? "r" : "y");
+  disc.dataset.r = row;
+  disc.dataset.c = column;
+  disc.style.cssText =
+    `left:${column * 100 / 7 + 100 / 7 * .07}%;` +
+    `top:${row * 100 / 6 + 100 / 6 * .07}%;` +
+    `width:${100 / 7 * .86}%;` +
+    `height:${100 / 6 * .86}%;` +
+    `--from:-${(row + 1.1) / .86 * 100}%`;
+  $("discs").append(disc);
+}
+
+// Looks for 4 in a row through the new disc. Returns the winning cells, or null.
+function findWin(row, column) {
+  const directions = [[0, 1], [1, 0], [1, 1], [1, -1]];   // across, down, two diagonals
+  for (const [dr, dc] of directions) {
+    const line = [[row, column]];
+    for (const step of [1, -1]) {                         // walk both ways along the line
+      let r = row + dr * step;
+      let c = column + dc * step;
+      while (r >= 0 && r < 6 && c >= 0 && c < 7 && board[r][c] === team) {
+        line.push([r, c]);
+        r += dr * step;
+        c += dc * step;
+      }
+    }
+    if (line.length >= 4) return line;
+  }
+  return null;
+}
+
+/* =====================================================================
+   UNDO
+   Reverses the last turn: removes the disc (if one was dropped) and gives
+   the turn back to the team that played it.
+   ===================================================================== */
+function undo() {
+  const last = hist.pop();
+  if (!last) return;
+
+  if (last.r != null) {                                   // the move was a dropped disc
+    board[last.r][last.c] = 0;
+    const disc = [...$("discs").children].find(
+      (d) => d.dataset.r == last.r && d.dataset.c == last.c
+    );
+    if (disc) disc.remove();
+  }
+  score[last.t - 1].n--;                                  // undo also takes back that question's tally
+  if (last.ok) score[last.t - 1].ok--;
+  team = last.t;
+  catNext = Math.max(0, catNext - 1);   // the replayed turn gets the same category again
+  over = false;
+  render();
+  status();
+}
+
+/* =====================================================================
+   START
+   ===================================================================== */
+// Timer settings on the main page: one row per team. Slider 0 = no timer, 1 to 60 = seconds.
+const timerRows = TEAMS.map((name, i) => {
+  const card = document.createElement("div");
+  card.className = "trow off" + (i === 1 ? " y" : "");
+  card.innerHTML =
+    '<span class="who"></span>' +
+    '<span class="tally" title="Answered correctly / questions asked">0/0</span>' +
+    '<input type="range" class="tsec" min="0" max="60" step="1" value="0">' +
+    '<span class="tval"></span>';
+  card.querySelector(".who").textContent = "⏱ " + name;
+  const sec = card.querySelector(".tsec");
+  sec.setAttribute("aria-label", "Seconds per question for " + name + " (0 = no timer)");
+  const show = () => {
+    card.querySelector(".tval").textContent = +sec.value ? sec.value + " s" : "off";
+    card.classList.toggle("off", !+sec.value);
+  };
+  sec.oninput = show;
+  show();
+  $("timers").append(card);
+  return { sec, card, tally: card.querySelector(".tally") };
+});
+
+$("skip").onclick = skipQuestion;
+$("undobtn").onclick = undo;
+$("newbtn").onclick = newGame;
+newGame();
+</script>
+</body>
+</html>
