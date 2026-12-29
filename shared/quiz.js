@@ -13,22 +13,30 @@ const mark5 = (t) => '<svg aria-hidden="true" viewBox="0 0 100 100" fill="none" 
   ? '<path d="M20 20 80 80M80 20 20 80" stroke="var(--markr)" stroke-width="13"/>'
   : '<circle cx="50" cy="50" r="31" stroke="var(--ringo)" stroke-width="17"/><circle cx="50" cy="50" r="31" stroke="var(--yel)" stroke-width="13"/>') + "</svg>";
 const piece = C4 ? disc : mark5;
-const timer = (id) => slider(id, "Timer", "Seconds to answer. 0 means no timer.", 60, 0);
 const LOAD = "load" in document.body.dataset
-  ? `<button type="button" class="btn sq" id="loadbtn" aria-label="Load questions from a CSV file" title="Load questions from a CSV file">${icon("M3 19V5H9L11 8H21V19Z")}</button><input type="file" id="loadfile" accept=".csv,.tsv,.txt,text/csv" hidden>` : "";
-const UNDO = `<button type="button" class="btn" id="undobtn">${DUO ? "" : icon("M8 4 3 9 8 14M3 9H14A6 6 0 0 1 14 21H9")}Undo</button>`;
+  ? `<div class="own"><span>Your own questions</span><button type="button" class="btn" id="loadbtn">Load a CSV file</button><input type="file" id="loadfile" accept=".csv,.tsv,.txt,text/csv" hidden></div>` : "";
 const board0 = C4
   ? `<div class="arrows">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<button type="button" aria-label="Column ${n}"><svg aria-hidden="true" viewBox="0 0 14 12"><path d="M0 0H14L7 12Z" fill="currentColor"/></svg>${n}</button>`).join("")}</div>
      <div class="c4" id="board" role="img"></div>`
-  : `<div class="t5" id="board"><span></span>${[..."ABCDE"].map((l) => `<span>${l}</span>`).join("")}${[0, 1, 2, 3, 4].map((r) => `<span>${r + 1}</span>` + '<button type="button"></button>'.repeat(5)).join("")}</div>`;
+  : `<div class="t5" id="board">${'<button type="button"></button>'.repeat(25)}</div>`;
+const PUTS = C4 ? "drops a disc" : "claims a square", ENDS = "Four in a row wins: across, down or diagonally.";
 buildPage({
-  cards: [0, 1].map((i) => ({ picture: piece(i + 1), counts: "correct", extra: DUO ? "" : timer("time" + i) })),
+  cards: [0, 1].map((i) => ({ picture: piece(i + 1), counts: "correct", extra: `<div class="pips" id="p${i}" aria-hidden="true"></div>` })),
   board: board0,
-  bottomLeft: DUO ? timer("time0") : UNDO + LOAD,
-  topRight: DUO ? `<button type="button" class="btn go" id="nextbtn">${PLAY}Questions</button>` : "",
-  bottomRight: (DUO ? UNDO : "") + '<button type="button" class="btn" id="newbtn">New Game</button>' + (DUO ? LOAD : ""),
+  topRight: '<button type="button" class="btn go" id="nextbtn"></button>',
+  bottomLeft: `<button type="button" class="btn" id="undobtn">${icon("M8 4 3 9 8 14M3 9H14A6 6 0 0 1 14 21H9")}Undo</button>`,
+  help: DUO
+    ? ["Press <b>Questions</b>. Each team gets a question of the same kind.", "Work it out, then pick an answer for each team and press <b>Reveal answers</b>.", `Each team that is right ${PUTS}.`, ENDS]
+    : [`Students go first. Pick a ${C4 ? "column" : "square"}, then answer the question.`, `If you’re right, ${C4 ? "your disc drops there" : "the square is yours"}. If not, you miss that turn.`, "Then it’s the other team’s turn.", ENDS],
+  settings: (DUO ? slider("time0", "Thinking time", 60, 0) + "<p>Answers unlock when the time is up.</p>"
+    : slider("time0", "Students’ timer", 60, 0) + slider("time1", "Teacher’s timer", 60, 0) + "<p>How long each side has to answer.</p>") + LOAD,
   dialog: { corner: '<span id="rno"></span><span id="left"></span>', above: CLOCK, left: '<button type="button" class="btn" id="skip">Skip</button>' },
 });
+document.body.insertAdjacentHTML("beforeend", `<div id="review" class="layer" role="dialog" aria-modal="true" aria-labelledby="won"><div class="frameq">
+  <div class="ends"><section class="result"><h2 id="won" tabindex="-1"></h2><div id="last"></div><div class="totals">${[0, 1].map((i) => `<div class="${TINT[i]}"><span>${TEAMS[i].replace(" Team", "")}</span><b></b></div>`).join("")}</div></section>
+  <section class="missed"><div><h3></h3><button type="button" class="x" id="rclose" aria-label="Back to the board" title="Back to the board">${CROSS}</button></div><ul tabindex="0"></ul></section></div>
+  <div class="foot"><div>${TOPICS}</div><div></div><div><button type="button" class="btn" id="redo">Start with these questions</button><button type="button" class="btn go" id="rnew">${PLAY}New Game</button></div></div>
+</div></div>`);
 const cells = C4 ? all(".arrows button") : all("#board button");
 cells.forEach((b, i) => (b.onclick = () => (C4 ? press(i) : press(i % 5, Math.floor(i / 5)))));
 
@@ -40,14 +48,15 @@ cells.forEach((b, i) => (b.onclick = () => (C4 ? press(i) : press(i % 5, Math.fl
           place   teams only: a team that was right is placing      over    finished   */
 let board, phase, team, round, nextFirst, queue, hist, score, pool, catOrder, catNext, slotCat, curCat, curItem;
 let target, picks = [], stopClock = () => {}, turnNo = 0;
+let asked, showing = [], starters, starter, winner, ending;      // asked: every question answered so far, for the dots and the review
 
-function newGame() {
-  stopClock();
-  $("modal").classList.remove("on");
+function newGame(first = []) {             // first: questions to ask before any others
+  stopClock(); clearTimeout(ending);
+  all(".layer").forEach((x) => x.classList.remove("on"));
   board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
   team = round = nextFirst = 1;
   phase = "idle";
-  queue = []; hist = [];
+  queue = []; hist = []; asked = []; starters = [...first]; winner = 0;
   score = [{ ok: 0, n: 0 }, { ok: 0, n: 0 }];
   pool = shuffle([...BANK]); catOrder = []; catNext = 0; curItem = null;
   render();
@@ -63,10 +72,18 @@ function fromCat(cat) {
 function nextQuestion() {
   if (!catOrder.length) catOrder = shuffle([...new Set(BANK.map((x) => x.t))]);
   slotCat = catOrder[Math.floor(catNext++ / PER_CAT) % catOrder.length];
+  starter = starters.length > 0;
+  if (starter) {
+    curItem = starters.shift();
+    pool = pool.filter((x) => x !== curItem);
+    slotCat = curCat = curItem.t;
+    return curItem;
+  }
   return fromCat(slotCat);
 }
 function skipQuestion() {               // a different category, and the skipped question goes to the back
   if (curItem) pool.push(curItem);
+  starter = false;
   let others = catOrder.filter((c) => c !== slotCat && c !== curCat);
   if (!others.length) others = catOrder.filter((c) => c !== curCat);
   return fromCat(others.length ? others[Math.floor(Math.random() * others.length)] : curCat);
@@ -87,31 +104,32 @@ function render(winning, fresh) {
       html += `<div class="disc${won(r, c) ? " w" : ""}${isNew ? " drop" : ""}" style="--n:${r};left:${c * 100 / 7}%;top:${r * 100 / 6}%">${piece(v)}</div>`;
       words.push(`column ${c + 1} row ${6 - r} ${TEAMS[v - 1]}`);
     }));
-    let holes = "";
-    for (let r = 0; r < 6; r++) for (let c = 0; c < 7; c++) holes += `<circle cx="${c + .5}" cy="${r + .5}" r=".456" fill="#000"/>`;
-    $("board").innerHTML = html + `<svg class="frame" viewBox="0 0 7 6" preserveAspectRatio="none" aria-hidden="true"><defs><mask id="m"><rect width="7" height="6" fill="#fff"/>${holes}</mask></defs><rect width="7" height="6" fill="var(--blue)" mask="url(#m)"/></svg>`;
+    let holes = "", rims = "";
+    for (let r = 0; r < 6; r++) for (let c = 0; c < 7; c++) { holes += `<circle cx="${c + .5}" cy="${r + .5}" r=".44" fill="#000"/>`; rims += `<circle cx="${c + .5}" cy="${r + .5}" r=".45"/>`; }
+    $("board").innerHTML = html + `<svg class="frame" viewBox="0 0 7 6" preserveAspectRatio="none" aria-hidden="true"><defs><mask id="m"><rect width="7" height="6" fill="#fff"/>${holes}</mask></defs><rect width="7" height="6" fill="var(--blue)" mask="url(#m)"/><g fill="none" stroke="var(--deep)" stroke-width=".05">${rims}</g></svg>`;
     $("board").setAttribute("aria-label", "Board: " + (words.join(", ") || "empty"));
   } else {
     cells.forEach((b, i) => {
       const r = Math.floor(i / 5), c = i % 5, v = board[r][c];
-      b.innerHTML = v ? piece(v) : "";
+      b.innerHTML = v ? piece(v) : `<span aria-hidden="true">${"ABCDE"[c]}${r + 1}</span>`;
       b.disabled = !placing || !!v;
       b.className = (won(r, c) ? "w" : "") + (fresh && fresh[0] === r && fresh[1] === c ? " pop" : "");
       b.setAttribute("aria-label", "ABCDE"[c] + (r + 1) + (v ? ", " + TEAMS[v - 1] : ", empty"));
     });
     $("board").className = "t5" + (DUO && phase === "place" ? " " + TINT[t - 1] : "");
   }
-  score.forEach((s, i) => ($("s" + i).textContent = s.ok + "/" + s.n));
+  score.forEach((s, i) => {
+    $("s" + i).innerHTML = `${s.ok}<small>/${s.n}</small>`;
+    $("p" + i).innerHTML = asked.filter((x) => x.team === i).slice(-20).map((x) => `<i${x.ok ? "" : ' class="no"'}></i>`).join("");
+  });
   $("undobtn").disabled = !hist.length;
-  $("newbtn").classList.toggle("go", phase === "over");
-  if (DUO) {
-    $("nextbtn").disabled = phase !== "idle";
-    $("round").textContent = "Round " + round;
-  }
+  $("nextbtn").innerHTML = PLAY + (phase === "over" ? "Review" : "Questions");
+  $("nextbtn").hidden = !DUO && phase !== "over";
+  $("nextbtn").disabled = phase !== "idle" && phase !== "over";
   if (phase === "over") return;
   if (!DUO) say(poss(TEAMS[team - 1]) + (C4 ? " turn: pick a column" : " turn: pick a square"), team);
   else if (phase === "place") say(TEAMS[t - 1] + (C4 ? ": pick a column" : t === 1 ? ": place your X" : ": place your O"), t);
-  else say(round === 1 && !hist.length ? "Press Questions to begin" : "Press Questions for the next round");
+  else say(round === 1 && !hist.length ? "Press Questions to begin" : `Round ${round}: press Questions`);
 }
 
 /* ---------- Placing a piece ---------- */
@@ -128,7 +146,9 @@ function put(r, c, t) {
   const line = findWin(r, c, t);
   if (line || board.every((row) => row.every(Boolean))) {
     phase = "over";
+    winner = line ? t : 0;
     render(line, [r, c]);
+    ending = setTimeout(review, 2600);         // time to see the winning line first
     if (line) say(teamWins(t), t); else say("It’s a draw!");
     return;
   }
@@ -150,6 +170,7 @@ function findWin(row, col, t) {
 }
 function undo() {
   if ($("modal").classList.contains("on") || !hist.length) return;
+  clearTimeout(ending);
   const last = hist.pop();
   if (last.r != null) board[last.r][last.c] = 0;
   if (DUO) {                                   // that team places it again
@@ -159,6 +180,7 @@ function undo() {
   } else {                                     // that question no longer counts, and the turn is played again
     score[last.t - 1].n--;
     if (last.ok) score[last.t - 1].ok--;
+    asked.pop();
     team = last.t;
     catNext = Math.max(0, catNext - 1);
     phase = "idle";
@@ -172,6 +194,7 @@ function ask(item) {
   const turn = ++turnNo;
   const qs = DUO ? (Math.random() < .5 ? [item.A, item.B] : [item.B, item.A]) : [item];
   picks = qs.map(() => null);
+  showing = qs.map((q) => ({ q, options: shuffle([q.a, ...q.w.slice(0, 3)]) }));
   phase = DUO ? "think" : "answer";
   $("rno").textContent = DUO ? "Round " + round : "";
   $("cat").innerHTML = tidy(item.t);
@@ -179,7 +202,7 @@ function ask(item) {
   $("panels").innerHTML = qs.map((q, i) => {
     const t = DUO ? i : team - 1;
     return `<section class="q ${TINT[t]}"><div class="ph"><span>${TEAMS[t]}</span><span class="res" role="status"></span><span class="sc">${score[t].ok}/${score[t].n}</span></div>
-      <div class="qt${diagramFor(q.q) ? " pic" : ""}"><div>${tidy(q.q)}</div>${diagramFor(q.q)}</div><div class="opts">${shuffle([q.a, ...q.w.slice(0, 3)]).map((v, k) =>
+      <div class="qt${diagramFor(q.q) ? " pic" : ""}"><div>${tidy(q.q)}</div>${diagramFor(q.q)}</div><div class="opts">${showing[i].options.map((v, k) =>
         `<button type="button"${v === q.a ? " data-ok" : ""}><span class="lt2">${"ABCD"[k]}</span><span class="ov"><div>${diagramFor(v) || tidy(v)}</div></span></button>`).join("")}</div></section>`;
   }).join("");
   all(".q").forEach((p, i) => all(".opts button", p).forEach((b) => (b.onclick = () => choose(i, b))));
@@ -315,12 +338,17 @@ function colour(panel, picked) {
   });
   $("panels").classList.add("shown");
 }
+function keep(i, team, b) {                    // for the review: what was asked, and what was picked (nothing if time ran out)
+  const { q, options } = showing[i];
+  asked.push({ team, q, item: curItem, ok: !!b && "ok" in b.dataset, picked: b ? options[[...b.parentNode.children].indexOf(b)] : null });
+}
 function mark(b) {                             // students v teacher: one answer, marked straight away
   if (phase !== "answer") return;
   stopClock();
   phase = "reveal";
   const ok = !!b && "ok" in b.dataset, s = score[team - 1], panel = document.querySelector(".q");
   s.n++; if (ok) s.ok++;
+  keep(0, team - 1, b);
   picks = [ok];
   colour(panel, b);
   panel.querySelector(".res").textContent = ok ? "Correct" : b ? "Wrong" : "Time’s up";
@@ -335,6 +363,7 @@ function reveal() {                            // teams: mark both at once
   const ok = picks.map((b) => "ok" in b.dataset);
   all(".q").forEach((panel, i) => {
     score[i].n++; if (ok[i]) score[i].ok++;
+    keep(i, i, picks[i]);
     colour(panel, picks[i]);
     panel.querySelector(".res").textContent = ok[i] ? "Correct" : "Wrong";
     panel.querySelector(".sc").textContent = score[i].ok + "/" + score[i].n;
@@ -374,25 +403,56 @@ function closeQuestion() {                     // the X: put the question back a
   stopClock();
   turnNo++;
   $("modal").classList.remove("on");
-  if (curItem) { pool.unshift(curItem); curItem = null; }
+  if (curItem) { (starter ? starters : pool).unshift(curItem); curItem = null; }
   catNext = Math.max(0, catNext - 1);
   phase = "idle";
   render();
 }
 
+/* ---------- The end: who won, the final board, and every question that was answered wrongly ---------- */
+function review() {
+  const wrong = asked.filter((x) => !x.ok), box = $("review"), words = (v) => `<div>${diagramFor(v) || breakable(tidy(v))}</div>`;
+  $("won").textContent = $("status").textContent;
+  $("won").className = winner ? TINT[winner - 1] : "";
+  const last = $("board").cloneNode(true);
+  last.removeAttribute("id");
+  last.inert = true;
+  all(".drop, .pop", last).forEach((x) => x.classList.remove("drop", "pop"));
+  $("last").replaceChildren(last);
+  all(".totals b", box).forEach((x, i) => (x.textContent = score[i].ok + "/" + score[i].n));
+  box.querySelector("h3").textContent = wrong.length ? "Worth going over" : "Every answer was right";
+  box.querySelector("ul").innerHTML = wrong.map(({ team: t, q, picked }) => `<li><div class="ask"><span class="who ${TINT[t]}">${TEAMS[t]}</span><div class="fits"><div>${tidy(q.q)}</div></div></div>${diagramFor(q.q)}
+    <div class="ans"><b>Picked</b><div class="fits">${picked === null ? "<div>No answer</div>" : words(picked)}</div></div><div class="ans right"><b>Answer</b><div class="fits">${words(q.a)}</div></div></li>`).join("");
+  $("redo").hidden = !wrong.length;
+  box.querySelector("ul").classList.add("loading");
+  box.classList.add("on");
+  box.querySelector("ul").scrollTop = 0;
+  $("won").focus({ preventScroll: true });
+  draw(box, () => { box.querySelector("ul").classList.remove("loading"); fitReview(); });
+}
+function fitReview() {
+  const rem = remSize();
+  all("#review .fits").forEach((el) => biggest((f) => (el.style.fontSize = f * rem + "px"), el.closest(".ans") ? 2.6 : 2.4, 1.2, () => over(el)));
+}
+watch($("review"), () => { if ($("review").classList.contains("on")) fitReview(); });
+const closeReview = () => $("review").classList.remove("on");
+$("rclose").onclick = closeReview;
+$("rnew").onclick = () => newGame();
+$("redo").onclick = () => newGame([...new Set(asked.filter((x) => !x.ok).map((x) => x.item))]);
+
 $("go").onclick = () => { if (phase === "think") unlock(); else if (phase === "answer") reveal(); else if (phase === "reveal") carryOn(); };
 $("skip").onclick = () => { if (phase === "think" || phase === "answer") { stopClock(); ask(skipQuestion()); } };
 $("xbtn").onclick = closeQuestion;
 $("undobtn").onclick = undo;
-$("newbtn").onclick = newGame;
-if (DUO) $("nextbtn").onclick = startRound;
-addEventListener("keydown", (e) => { if (e.key === "Escape") closeQuestion(); });
+$("newbtn").onclick = () => newGame();
+$("nextbtn").onclick = () => (phase === "over" ? review() : startRound());
+addEventListener("keydown", (e) => { if (e.key === "Escape") { closeQuestion(); closeReview(); } });
 
 /* ---------- Your own questions, from a spreadsheet saved as CSV ----------
    Columns: category, color, pair, question, correct, wrong1, wrong2, wrong3 (a header row is fine).
    color can be blank. pair is only for Red v Yellow: two rows in a category with the same pair number are
    shown together; blank means rows pair up in order. A first row "#title,My quiz" sets the title.
-   Load it with the folder button (Factorising Quadratics), or add ?q=file.csv to any game's address. */
+   Load it from Settings (Factorising Quadratics), or add ?q=file.csv to any game's address. */
 function parseCSV(text) {
   text = text.replace(/^\ufeff/, "");
   const head = text.split(/\r?\n/, 1)[0], d = head.split("\t").length > head.split(",").length ? "\t" : ",";
@@ -447,7 +507,7 @@ function loadQuestions(text) {
 }
 if ($("loadbtn")) {
   $("loadbtn").onclick = () => $("loadfile").click();
-  $("loadfile").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) f.text().then(loadQuestions); };
+  $("loadfile").onchange = (e) => { $("settings").close(); const f = e.target.files[0]; e.target.value = ""; if (f) f.text().then(loadQuestions); };
 }
 
 newGame();

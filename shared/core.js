@@ -94,25 +94,33 @@ function disc(t) {
   return `<svg aria-hidden="true" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" fill="${fill}"/><circle cx="50" cy="50" r="31" fill="none" stroke="${edge}" stroke-width="5"/></svg>`;
 }
 
-/* ---------- The page's frame: a card for each team either side of the board, and a full-page dialog ---------- */
+/* ---------- The page's frame: a card for each team either side of the board, a full-page dialog, and two small panels ---------- */
+const HOME = location.protocol === "file:" ? "../index.html" : "../";
+const TOPICS = `<a class="btn" href="${HOME}">${icon("M15 5 8 12 15 19", 'stroke-width="3"')}All topics</a>`;
 const FULL = '<button type="button" class="btn sq full" aria-label="Full screen" title="Full screen"></button>';
 const CLOCK = '<div id="clock"><div id="bar"></div></div>';
-const slider = (id, label, tip, max, value) => `<div class="timer" title="${tip}"><label for="${id}">${label}</label><input id="${id}" type="range" min="0" max="${max}" value="${value}"><output for="${id}"></output></div>`;
+const slider = (id, label, max, value) => `<div class="timer"><label for="${id}">${label}</label><input id="${id}" type="range" min="0" max="${max}" value="${value}"><output for="${id}"></output></div>`;
 const teamCard = (i, { picture, counts, extra = "" }) => `<section class="card ${TINT[i]} ${i ? "rc" : "lc"}"><h2>${TEAMS[i]}</h2><div class="in">${picture}<div class="score" id="s${i}"></div><div>${counts}</div>${extra}</div></section>`;
-function buildPage({ cards, board, dialog, topLeft = "", bottomLeft = "", topRight = "", bottomRight = "" }) {
+const opener = (id, name, face) => `<button type="button" class="btn sq" data-opens="${id}" aria-label="${name}" title="${name}">${face}</button>`;
+const sheet = (id, name, body) => `<dialog id="${id}" class="sheet" aria-labelledby="${id}h"><form method="dialog"><h2 id="${id}h">${name}</h2>${body}<button class="btn go">Done</button></form></dialog>`;
+function buildPage({ cards, board, dialog, help, settings, bottomLeft = "", topRight = "" }) {
   document.body.insertAdjacentHTML("afterbegin", `
 <main id="game">
-  <div class="lt" id="round">${topLeft}</div>${teamCard(0, cards[0])}<div class="lb">${bottomLeft}</div>
+  <div class="lt">${TOPICS}</div>${teamCard(0, cards[0])}
+  <div class="lb">${opener("help", "How to play", "<b>?</b>")}${opener("settings", "Settings", icon("M4 7H11M17 7H20M4 17H7M13 17H20M14 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM10 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z", 'stroke-width="2.4"'))}${bottomLeft}</div>
   <div class="panel"><h1></h1><div id="status" role="status"></div>${board}</div>
   <div class="rt">${topRight}</div>${teamCard(1, cards[1])}
-  <div class="rb">${bottomRight}${FULL}</div>
+  <div class="rb"><button type="button" class="btn" id="newbtn">New Game</button>${FULL}</div>
 </main>
-<div id="modal" role="dialog" aria-modal="true" aria-labelledby="cat"><div class="frameq">
-  <div class="top"><div id="rnd">${dialog.corner}</div><h2 id="cat"></h2><button type="button" id="xbtn" aria-label="Close">${CROSS}</button></div>
+<div id="modal" class="layer" role="dialog" aria-modal="true" aria-labelledby="cat"><div class="frameq">
+  <div class="top"><div id="rnd">${dialog.corner}</div><h2 id="cat"></h2><button type="button" id="xbtn" class="x" aria-label="Close">${CROSS}</button></div>
   ${dialog.above || ""}<div id="panels"></div>
   <div class="foot"><div>${dialog.left}${FULL}</div><div id="msg" role="status"></div><div><button type="button" class="btn go" id="go"></button></div></div>
-</div></div>`);
+</div></div>
+${sheet("help", "How to play", `<ol>${help.map((x) => `<li>${x}</li>`).join("")}</ol>`)}${sheet("settings", "Settings", settings)}`);
   all(".timer input").forEach((x) => { x.oninput = () => (x.nextElementSibling.textContent = +x.value ? x.value + " s" : "Off"); x.oninput(); });
+  all("[data-opens]").forEach((b) => (b.onclick = () => $(b.dataset.opens).showModal()));
+  all(".sheet").forEach((d) => (d.onclick = (e) => { if (e.target === d) d.close(); }));      // a click outside the panel
   fullScreen();
   showTitle();
 }
@@ -125,6 +133,7 @@ function say(text, t) {
   const s = $("status");
   s.textContent = text;
   s.className = (t ? TINT[t - 1] : "") + (text.length > 44 ? " small" : "");
+  all(".card").forEach((c, i) => { c.classList.toggle("on", t === i + 1); c.classList.toggle("off", !!t && t !== i + 1); });
 }
 const teamWins = (t) => TEAMS[t - 1] + (TEAMS[t - 1].endsWith("s") ? " win!" : " wins!");
 

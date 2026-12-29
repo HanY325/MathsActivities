@@ -12,6 +12,7 @@ import html, json, re, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+SITE = "https://hany325.github.io/MathsActivities/"      # link previews need the full address of their picture
 BOARDS = [("connect4", "Connect 4"), ("tictactoe", "Tic-Tac-Toe"), ("memory", "Memory Pairs")]
 MODES = [("students", "Students vs Teacher"), ("teams", "Red vs Yellow")]
 esc = html.escape
@@ -39,14 +40,31 @@ def pdf_name(title, board, mode):
     return re.sub(r"[^A-Za-z0-9]+", "_", name.replace("’", "")) + ".pdf"
 
 
+def share(title, picture, up=""):
+    """The tab icon, and what a link looks like when it is shared"""
+    title, image = esc(title), f"{SITE}shared/links/{picture}.png"
+    return f"""<link rel="icon" href="{up}shared/icon.svg" type="image/svg+xml">
+<link rel="icon" href="{up}shared/icon-48.png" type="image/png" sizes="48x48">
+<link rel="apple-touch-icon" href="{up}shared/icon-180.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Maths games">
+<meta property="og:title" content="{title}">
+<meta property="og:image" content="{image}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">"""
+
+
 def game_page(slug, title, board, mode):
     own = " data-load" if slug in OWN_QUESTIONS and board != "memory" else ""
+    name = f"{title}: {dict(BOARDS)[board]}, {dict(MODES)[mode]}"
     return f"""<!DOCTYPE html>
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{esc(title)}: {dict(BOARDS)[board]}, {dict(MODES)[mode]}</title>
+<title>{esc(name)}</title>
+{share(name, board, "../")}
 <link rel="stylesheet" href="../shared/game.css">
 </head>
 <body data-topic="{slug}" data-board="{board}" data-mode="{mode}"{own}>
@@ -172,31 +190,22 @@ def sid(strand):
 
 
 def home(topics, titles):
-    blocks, strand = [], None
-    names = "".join(f"<span>{name}</span>" for _, name in BOARDS)
+    """Each topic once, linked to Connect 4, Students vs Teacher. The page's script points the links at the game that is picked."""
+    blocks, strands = [], {}
     for t in topics:
-        if t["strand"] != strand:
-            if strand:
-                blocks.append("</section>")
-            strand = t["strand"]
-            blocks.append(f'<section class="strand" id="{sid(strand)}"><h2>{esc(strand)}</h2>'
-                          f'<div class="cols" aria-hidden="true"><span></span>{names}</div>')
-        cells = ""
-        for board, bname in BOARDS:
-            if board not in t["boards"]:
-                continue
-            links = ""
-            for mode, mname in MODES:
-                f = folder(t["slug"], board, mode)
-                what = f'{esc(t["name"])}, {bname}, {mname}'
-                links += (f'<li class="{mode}"><a class="play" href="{f}/index.html" aria-label="Play {what}">{mname}</a>'
-                          f'<a class="pdf" href="{f}/{pdf_name(titles[t["slug"]], board, mode)}" aria-label="Handout for {what} (PDF)" title="Questions, answers and options (PDF)">Handout</a></li>')
-            cells += f'<div class="board"><h4>{bname}</h4><ul>{links}</ul></div>'
-        blocks.append(f'<article data-name="{esc((t["name"] + " " + t["strand"]).lower())}"><h3>{esc(t["name"])}</h3>{cells}</article>')
-    blocks.append("</section>")
+        strands.setdefault(t["strand"], []).append(t)
+    for strand, ts in strands.items():
+        rows = ""
+        for t in ts:
+            f, name, first = folder(t["slug"], "connect4", "students"), esc(t["name"]), pdf_name(titles[t["slug"]], "connect4", "students")
+            stem = first[:first.rindex("_Connect_4_")]
+            memory = " data-memory" if "memory" in t["boards"] else ""
+            rows += (f'<li data-slug="{t["slug"]}" data-pdf="{stem}" data-find="{esc((t["name"] + " " + strand).lower())}"{memory}><a class="play" href="{f}">{name}</a>'
+                     f'<a class="pdf" href="{f}/{first}" title="Handout: questions and answers (PDF)"><svg aria-hidden="true" width="20" height="20"><use href="#doc"/></svg>PDF</a></li>\n')
+        blocks.append(f'<section class="strand" id="{sid(strand)}"><h2>{esc(strand)}</h2><span class="count">{len(ts)} topic{"" if len(ts) == 1 else "s"}</span>\n<ul>\n{rows}</ul></section>')
+    jump = "".join(f'<a href="#{sid(s)}">{esc(s)}</a>' for s in strands)
     page = (ROOT / "tools" / "home.html").read_text()
-    jump = " ".join(f'<a href="#{sid(s)}">{esc(s)}</a>' for s in dict.fromkeys(t["strand"] for t in topics))
-    return page.replace("{{JUMP}}", jump).replace("{{TOPICS}}", "\n".join(blocks)).replace("{{COUNT}}", str(len(topics))).replace("{{MEMORY}}", str(sum("memory" in t["boards"] for t in topics)))
+    return page.replace("{{SHARE}}", share("Maths games for the classroom", "home")).replace("{{JUMP}}", jump).replace("{{TOPICS}}", "\n".join(blocks))
 
 
 def main():

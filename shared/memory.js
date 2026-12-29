@@ -1,16 +1,17 @@
 /* Memory Pairs: twelve cards (or sixteen), all in matching pairs. Turn over two; if they match, the pair is yours.
-   Cards that don't match stay up for as long as that team's slider says, then the turn passes. */
+   Cards that don't match stay up for as long as that team's slider in Settings says, then the turn passes. */
 "use strict";
 const BANK = pairsFor(QUESTIONS);
-const lookTime = (i) => slider("look" + i, "Cards stay up for", "How long two cards that don't match stay up. Off means until you press Next team.", 30, 10);
 buildPage({
-  cards: [0, 1].map((i) => ({ picture: disc(i + 1), counts: "pairs", extra: lookTime(i) })),
+  cards: [0, 1].map((i) => ({ picture: disc(i + 1), counts: "pairs" })),
   board: `${CLOCK}<div class="mem idle" id="board"></div>`,
-  topLeft: '<fieldset class="count"><legend>Cards</legend><label><input type="radio" name="count" value="12" checked><span>12</span></label><label><input type="radio" name="count" value="16"><span>16</span></label></fieldset>',
   topRight: '<button type="button" class="btn go" id="nextbtn"></button>',
-  bottomLeft: '<label class="again"><input type="checkbox" id="again"><span>Go again after a match</span></label>',
-  bottomRight: '<button type="button" class="btn" id="newbtn">New Game</button>',
-  dialog: { corner: "", left: "" },
+  help: ["Press <b>Start</b>, then turn over two cards.", "If the question and answer match, your team keeps the pair.", "If not, remember where they are. They turn back over and it’s the other team’s turn.", "The team with the most pairs wins."],
+  settings: `<fieldset class="count"><legend>Cards</legend><div><label><input type="radio" name="count" value="12" checked><span>12</span></label><label><input type="radio" name="count" value="16"><span>16</span></label></div></fieldset>
+    <p id="locked" hidden>Start a new game to change the number of cards.</p>
+    <label class="again"><span>Go again after a match</span><input type="checkbox" id="again"></label>
+    ${[0, 1].map((i) => slider("look" + i, `${TEAMS[i]}: cards stay up`, 30, 10)).join("")}<p>How long two cards that don’t match stay up. If it’s off, press <b>Next team</b> when you’re ready.</p>`,
+  dialog: { corner: "", left: TOPICS },
 });
 
 /* phase: idle   dealt, waiting for Start      play   turning cards over
@@ -87,6 +88,7 @@ function render() {
   $("nextbtn").innerHTML = PLAY + (playing ? "Next team" : "Start");
   $("nextbtn").disabled = phase !== "idle" && phase !== "look";
   all("[name=count]").forEach((x) => (x.disabled = playing));      // only between games
+  $("locked").hidden = !playing;
   $("newbtn").classList.toggle("go", phase === "over");
   const says = {
     idle: `${name} go first: press Start`,
